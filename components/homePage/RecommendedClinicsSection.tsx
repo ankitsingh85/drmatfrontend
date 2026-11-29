@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import Cookies from "js-cookie";
+import { onUserLocationChange, saveUserLocation } from "@/lib/userLocation";
 import { FiChevronLeft, FiChevronRight, FiMapPin } from "react-icons/fi";
 import { API_URL } from "@/config/api";
 import { resolveMediaUrl } from "@/lib/media";
@@ -74,6 +75,17 @@ const RecommendedClinicsSection: React.FC = () => {
     fetchRecommended();
   }, []);
 
+  // Re-rank recommended clinics whenever the visitor changes location.
+  useEffect(
+    () =>
+      onUserLocationChange((next) => {
+        if (Number.isFinite(next.latitude) && Number.isFinite(next.longitude)) {
+          setUserCoords({ lat: next.latitude, lng: next.longitude });
+        }
+      }),
+    []
+  );
+
   useEffect(() => {
     const cookieLat = Cookies.get("latitude");
     const cookieLng = Cookies.get("longitude");
@@ -88,12 +100,8 @@ const RecommendedClinicsSection: React.FC = () => {
       (position) => {
         const { latitude, longitude } = position.coords;
         setUserCoords({ lat: latitude, lng: longitude });
-        try {
-          Cookies.set("latitude", String(latitude), { expires: 7 });
-          Cookies.set("longitude", String(longitude), { expires: 7 });
-        } catch {
-          // Ignore cookie write failures — distance still works this session.
-        }
+        // Shared save: updates cookies and tells the top bar / other pages.
+        saveUserLocation({ latitude, longitude });
       },
       () => {
         // Silently do nothing — the section just won't render without a

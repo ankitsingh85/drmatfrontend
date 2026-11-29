@@ -170,7 +170,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  min-width: 1680px;
+  min-width: 2100px;
 }
 
 .frozenCell {
@@ -231,10 +231,21 @@ thead .frozenCell {
   border-bottom: none;
 }
 
-.leftCell {
+/* `.table td.` prefix needed: `.table td` sets nowrap and would otherwise
+   win, making long names spill into the next column instead of wrapping. */
+.table td.leftCell {
   text-align: left !important;
   white-space: normal;
-  max-width: 220px;
+  min-width: 180px;
+  max-width: 260px;
+  overflow-wrap: break-word;
+}
+
+.table td.emailCell {
+  color: #475569;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .primaryText {

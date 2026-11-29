@@ -1,0 +1,639 @@
+/* Customer order details page — own stylesheet so clinic/doctor/B2B detail
+   pages (which share userpanel/orderdetail.module.css) are unaffected. */
+
+.page {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #f3f7fc 0%, #f8fafc 320px);
+  color: #0f172a;
+  padding: 24px 16px 56px;
+}
+
+.container {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+/* ===== BREADCRUMB + HEADER ===== */
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.breadcrumb a {
+  color: #1264a3;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  text-decoration: underline;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.headerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: 14px;
+  color: #475569;
+}
+
+.headerMeta strong {
+  color: #0f172a;
+}
+
+.dotSep {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.orderId {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.iconBtn {
+  display: inline-grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  padding: 2px;
+  color: #1264a3;
+  cursor: pointer;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ===== BUTTONS ===== */
+.primaryBtn,
+.secondaryBtn,
+.dangerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.primaryBtn {
+  border: none;
+  background: linear-gradient(135deg, #0a4b83 0%, #1264a3 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(10, 75, 131, 0.22);
+}
+
+.secondaryBtn {
+  border: 1.5px solid #d6e2ee;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.secondaryBtn:hover {
+  background: #f7f9fc;
+}
+
+.dangerBtn {
+  border: 1.5px solid #fecaca;
+  background: #ffffff;
+  color: #b91c1c;
+}
+
+.dangerBtn:hover {
+  background: #fef2f2;
+}
+
+.primaryBtn:disabled,
+.secondaryBtn:disabled,
+.dangerBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+/* ===== LAYOUT ===== */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  align-items: start;
+}
+
+.main,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.side {
+  position: sticky;
+  top: 16px;
+}
+
+/* ===== CARDS ===== */
+.card {
+  background: #ffffff;
+  border: 1px solid #e6edf5;
+  border-radius: 20px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.cardHead h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+}
+
+.cardHead h2 svg {
+  color: #1264a3;
+}
+
+.cardHead span {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.cardBody {
+  padding: 16px 20px 18px;
+}
+
+/* ===== STATUS BANNER (treatment / consultation / cancelled) ===== */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.bannerIcon {
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 21px;
+  color: #ffffff;
+  background: var(--tone);
+}
+
+.banner h2 {
+  margin: 0;
+  font-size: 20px;
+  color: var(--tone);
+}
+
+.banner p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: #475569;
+}
+
+.tone_progress {
+  --tone: #0a4b83;
+  background: linear-gradient(135deg, #eaf3fb 0%, #f5f9ff 100%);
+}
+
+.tone_success {
+  --tone: #15803d;
+  background: linear-gradient(135deg, #e8f8ee 0%, #f4fcf7 100%);
+}
+
+.tone_muted {
+  --tone: #64748b;
+  background: #f8fafc;
+}
+
+/* Simple step bar for treatment / consultation */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 20px 20px 18px;
+  display: grid;
+  grid-template-columns: repeat(var(--count, 4), minmax(0, 1fr));
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 15px;
+  left: calc(50% + 18px);
+  right: calc(-50% + 18px);
+  height: 3px;
+  border-radius: 3px;
+  background: #e2e8f0;
+}
+
+.stepDone:not(:last-child)::after {
+  background: #16a34a;
+}
+
+.stepDot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #94a3b8;
+  border: 2px solid #e2e8f0;
+  position: relative;
+  z-index: 1;
+}
+
+.stepDone .stepDot {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.stepCurrent .stepDot {
+  background: #0a4b83;
+  border-color: #0a4b83;
+  color: #ffffff;
+  box-shadow: 0 0 0 6px rgba(10, 75, 131, 0.15);
+}
+
+.stepLabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.stepDone .stepLabel,
+.stepCurrent .stepLabel {
+  color: #0f172a;
+}
+
+/* ===== ITEMS ===== */
+.item {
+  display: flex;
+  gap: 16px;
+  padding: 16px 0;
+}
+
+.item + .item {
+  border-top: 1px solid #eef2f7;
+}
+
+.item:first-child {
+  padding-top: 0;
+}
+
+.item:last-child {
+  padding-bottom: 0;
+}
+
+.thumb {
+  flex-shrink: 0;
+  width: 88px;
+  height: 88px;
+  border-radius: 14px;
+  object-fit: cover;
+  background: #f1f5f9;
+  border: 1px solid #eef2f7;
+}
+
+.thumbFallback {
+  display: grid;
+  place-items: center;
+  color: #94a3b8;
+  font-size: 30px;
+}
+
+.itemInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.itemName {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.itemMeta {
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: #64748b;
+}
+
+.itemPrice {
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.itemLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1264a3;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.textLink:hover {
+  text-decoration: underline;
+}
+
+.clinicChip {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #f1f7fd;
+  font-size: 13px;
+  color: #0a4b83;
+  text-decoration: none;
+  line-height: 1.4;
+}
+
+.clinicChip svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+a.clinicChip:hover {
+  background: #e4f0fb;
+}
+
+/* ===== SIDEBAR DETAILS ===== */
+.addressName {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.addressText {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+
+.addressPhone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 13.5px;
+  color: #475569;
+}
+
+.tag {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #eef2f7;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: #475569;
+}
+
+.row strong {
+  color: #0f172a;
+  text-align: right;
+}
+
+.discount strong {
+  color: #15803d;
+}
+
+.free {
+  color: #15803d !important;
+}
+
+.totalRow {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px dashed #d6e2ee;
+  font-size: 16px;
+  color: #0f172a;
+}
+
+.totalRow strong {
+  font-size: 18px;
+}
+
+.payNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f0fdf4;
+  font-size: 13px;
+  color: #166534;
+}
+
+.payNotePending {
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.helpText {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.helpActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ===== STATES ===== */
+.state {
+  max-width: 460px;
+  margin: 60px auto;
+  padding: 40px 24px;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid #e6edf5;
+  border-radius: 20px;
+  color: #64748b;
+}
+
+.state h3 {
+  margin: 0 0 6px;
+  font-size: 19px;
+  color: #0f172a;
+}
+
+.state p {
+  margin: 0 0 18px;
+}
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .side {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 16px 12px 40px;
+  }
+
+  .header h1 {
+    font-size: 23px;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+
+  .headerActions > * {
+    flex: 1 1 140px;
+  }
+
+  .cardHead,
+  .cardBody {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .thumb {
+    width: 68px;
+    height: 68px;
+  }
+
+  .item {
+    flex-wrap: wrap;
+  }
+
+  .itemPrice {
+    width: 100%;
+    text-align: left;
+    padding-left: 84px;
+  }
+
+  .steps {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .step {
+    flex-direction: row;
+    text-align: left;
+    gap: 12px;
+  }
+
+  .step:not(:last-child)::after {
+    top: 34px;
+    left: 15px;
+    right: auto;
+    width: 3px;
+    height: 14px;
+  }
+
+  .stepLabel {
+    font-size: 14px;
+  }
+}

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Cookies from "js-cookie";
+import { saveUserLocation } from "@/lib/userLocation";
 import { FiX, FiMapPin, FiCheckCircle } from "react-icons/fi";
 import { API_URL } from "@/config/api";
 import { distanceInKm } from "@/lib/geo";
@@ -91,12 +92,8 @@ export default function TreatmentClinicModal({
       (position) => {
         const { latitude, longitude } = position.coords;
         setUserCoords({ lat: latitude, lng: longitude });
-        try {
-          Cookies.set("latitude", String(latitude), { expires: 7 });
-          Cookies.set("longitude", String(longitude), { expires: 7 });
-        } catch {
-          // Ignore cookie write failures — distance still works this session.
-        }
+        // Shared save: updates cookies and tells the top bar / other pages.
+        saveUserLocation({ latitude, longitude });
         setLocating(false);
       },
       () => {

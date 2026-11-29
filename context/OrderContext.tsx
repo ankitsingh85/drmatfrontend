@@ -7,6 +7,19 @@ import { CartItem } from "./CartContext";
 import { API_URL } from "@/config/api";
 import { loadRazorpayScript } from "@/lib/loadRazorpay";
 
+/** Delivery address saved on an order. The structured parts are what the
+ * courier (Shiprocket) needs; `address` is the display line. */
+export interface OrderAddress {
+  type: string;
+  address: string;
+  fullName?: string;
+  phone?: string;
+  line1?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+}
+
 export interface IOrder {
   _id?: string;
   userId?: string;
@@ -31,7 +44,7 @@ export interface IOrder {
   discountAmount?: number;
   paymentMethod?: string;
   paymentMethodDetails?: string;
-  address: { type: string; address: string };
+  address: OrderAddress;
   createdAt?: string;
 }
 
@@ -40,7 +53,7 @@ interface OrderContextType {
   createOrder: (
     items: CartItem[],
     total: number,
-    address: { type: string; address: string },
+    address: OrderAddress,
     orderType?: "product" | "treatment" | "consultation",
     options?: {
       ownerType?: "user" | "clinic" | "doctor" | "b2buser";
@@ -64,7 +77,7 @@ export const OrderProvider: React.FC<{ children: ReactNode }> = ({
   const createOrder = async (
     items: CartItem[],
     total: number,
-    address: { type: string; address: string },
+    address: OrderAddress,
     orderType: "product" | "treatment" | "consultation" = "product",
     options?: {
       ownerType?: "user" | "clinic" | "doctor" | "b2buser";

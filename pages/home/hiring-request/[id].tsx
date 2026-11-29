@@ -9,6 +9,8 @@ import Footer from "@/components/Layout/Footer";
 import FullPageLoader from "@/components/common/FullPageLoader";
 import { API_URL } from "@/config/api";
 import HiringDetailsCard from "@/components/tickets/HiringDetailsCard";
+import HiringFeeCard from "@/components/tickets/HiringFeeCard";
+import { HiringPayment, payHiringFee, printHiringInvoice } from "@/lib/hiringPayment";
 import TicketThread, { Ticket, TicketHiringDetails } from "@/components/tickets/TicketThread";
 import styles from "@/styles/supportTicket.module.css";
 import summaryStyles from "@/styles/hiringSummary.module.css";
@@ -20,8 +22,12 @@ type HiringRequest = {
   requestNumber: string;
   requesterType: "clinic" | "doctor" | "b2buser";
   requesterName: string;
+  requesterEmail?: string;
+  requesterPhone?: string;
   status: HiringRequestStatus;
   hiringDetails: TicketHiringDetails;
+  requestType?: "paid" | "free";
+  payment?: HiringPayment;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -56,6 +62,8 @@ export default function HiringRequestDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [replying, setReplying] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [notice, setNotice] = useState<{ tone: "success" | "warn"; text: string } | null>(null);
 
   const [raiseOpen, setRaiseOpen] = useState(false);
   const [querySubject, setQuerySubject] = useState("");
@@ -141,20 +149,42 @@ export default function HiringRequestDetailPage() {
     }
   };
 
-  const handleStatusChange = async (status: Ticket["status"]) => {
-    if (!selectedTicket) return;
-    try {
-      const res = await fetch(`${API_URL}/support-tickets/${selectedTicket._id}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", ...authHeaders },
-        body: JSON.stringify({ status }),
+  // Message after returning from the review page's checkout.
+  useEffect(() => {
+    if (!router.isReady) return;
+    const result = router.query.payment;
+    if (result === "success") {
+      setNotice({ tone: "success", text: "Payment successful — your paid hiring request has been sent." });
+    } else if (result === "pending" || result === "failed") {
+      setNotice({
+        tone: "warn",
+        text:
+          result === "failed"
+            ? "Your request was sent, but the payment didn't go through. You can pay the hiring fee below."
+            : "Your request was sent. The hiring fee is still due — you can pay it below anytime.",
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.message || "Failed to update ticket");
-      setSelectedTicket(data.ticket);
-      setTickets((prev) => prev.map((t) => (t._id === data.ticket._id ? data.ticket : t)));
+    }
+    if (result) {
+      const { payment, ...rest } = router.query;
+      void router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady]);
+
+  const handlePayFee = async () => {
+    if (!request) return;
+    try {
+      setPaying(true);
+      setError("");
+      const result = await payHiringFee(request._id, token, selectedTicket?._id);
+      if (result.status === "paid") {
+        setNotice({ tone: "success", text: "Payment successful — thank you! Our team has been notified." });
+        await fetchAll();
+      }
     } catch (err: any) {
-      setError(err.message || "Unable to update ticket");
+      setError(err.message || "Payment failed. Please try again.");
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -244,7 +274,26 @@ export default function HiringRequestDetailPage() {
           </div>
         </div>
 
+        {notice && (
+          <div className={notice.tone === "success" ? styles.noticeSuccess : styles.noticeWarn}>
+            {notice.text}
+          </div>
+        )}
+
         <HiringDetailsCard details={request.hiringDetails} />
+
+        {(request.payment?.status && request.payment.status !== "none") || request.requestType === "free" ? (
+          <HiringFeeCard
+            payment={request.payment}
+            requestType={request.requestType}
+            viewerRole="requester"
+            busy={paying}
+            onPay={handlePayFee}
+            onInvoice={() => {
+              if (!printHiringInvoice(request)) setError("Please allow pop-ups to download the invoice.");
+            }}
+          />
+        ) : null}
 
         <div className={styles.ticketListCard}>
           <h4>Tickets on this request</h4>
@@ -325,9 +374,10 @@ export default function HiringRequestDetailPage() {
             ticket={selectedTicket}
             viewerRole="requester"
             onReply={handleReply}
-            onStatusChange={handleStatusChange}
             replying={replying}
             showHiringDetails={false}
+            feeBusy={paying}
+            onPayFee={handlePayFee}
           />
         )}
       </main>

@@ -17,9 +17,11 @@ interface CommissionRow {
   treatmentPackage: string;
   clinicId: string;
   clinicName: string;
+  clinicEmail?: string;
   saleAmount: number;
   orderStatus: string;
   clinicPayableAmount: number;
+  gstPercent: number;
   gstAmount: number;
   adjustmentAmount: number;
   netPayableAmount: number;
@@ -28,7 +30,7 @@ interface CommissionRow {
   comments: string;
 }
 
-const GST_RATE = 0.18;
+const DEFAULT_GST_PERCENT = 18;
 const round2 = (value: number) => Math.round((value || 0) * 100) / 100;
 
 const toInputDate = (value: string | null) => (value ? value.slice(0, 10) : "");
@@ -79,7 +81,14 @@ const ListOfTreatmentCommissions: React.FC = () => {
     const term = search.trim().toLowerCase();
     return rows.filter((r) => {
       const matchesSearch = term
-        ? [r.customerName, r.treatmentPackage, r.clinicName, r.orderId]
+        ? [
+            r.customerName,
+            r.customerEmail || "",
+            r.treatmentPackage,
+            r.clinicName,
+            r.clinicEmail || "",
+            r.orderId,
+          ]
             .join(" ")
             .toLowerCase()
             .includes(term)
@@ -120,7 +129,8 @@ const ListOfTreatmentCommissions: React.FC = () => {
         const next = { ...row, ...patch };
         // Live preview of the derived figures while the admin is typing —
         // the server recomputes these authoritatively on save.
-        next.gstAmount = round2(next.clinicPayableAmount * GST_RATE);
+        const gstPercent = next.gstPercent ?? DEFAULT_GST_PERCENT;
+        next.gstAmount = round2((next.clinicPayableAmount * gstPercent) / 100);
         next.netPayableAmount = round2(next.clinicPayableAmount + next.gstAmount + next.adjustmentAmount);
         return next;
       })
@@ -134,6 +144,7 @@ const ListOfTreatmentCommissions: React.FC = () => {
         `${API_URL}/treatment-commissions/${row.orderId}/${row.itemId}`,
         {
           clinicPayableAmount: row.clinicPayableAmount,
+          gstPercent: row.gstPercent,
           adjustmentAmount: row.adjustmentAmount,
           settlementStatus: row.settlementStatus,
           settlementDate: row.settlementDate,
@@ -154,13 +165,15 @@ const ListOfTreatmentCommissions: React.FC = () => {
     const headerRow = [
       "Booking ID",
       "Booking Date",
-      "Customer",
+      "Customer Name",
       "Customer Email",
       "Treatment Package",
-      "Clinic",
+      "Clinic Name",
+      "Clinic Email",
       "Sale Amount",
       "Order Status",
       "Clinic Payable",
+      "GST %",
       "GST Amount",
       "Adjustment",
       "Net Payable",
@@ -176,9 +189,11 @@ const ListOfTreatmentCommissions: React.FC = () => {
       r.customerEmail || "",
       r.treatmentPackage,
       r.clinicName,
+      r.clinicEmail || "",
       r.saleAmount,
       r.orderStatus,
       r.clinicPayableAmount,
+      r.gstPercent ?? DEFAULT_GST_PERCENT,
       r.gstAmount,
       r.adjustmentAmount,
       r.netPayableAmount,
@@ -299,11 +314,13 @@ const ListOfTreatmentCommissions: React.FC = () => {
                   className={styles.frozenCell}
                   style={{ left: 210, width: 160, minWidth: 160 }}
                 >
-                  Customer
+                  Customer Name
                 </th>
-                <th>Treatment Package</th>
-                <th>Clinic</th>
-                <th>Sale Amount</th>
+                <th style={{ minWidth: 200 }}>Customer Email</th>
+                <th style={{ minWidth: 200 }}>Treatment Package</th>
+                <th style={{ minWidth: 220 }}>Clinic Name</th>
+                <th style={{ minWidth: 200 }}>Clinic Email</th>
+                <th style={{ minWidth: 120 }}>Sale Amount</th>
                 <th>Order Status</th>
                 <th>Clinic Payable</th>
                 <th>GST Amount</th>
@@ -333,12 +350,15 @@ const ListOfTreatmentCommissions: React.FC = () => {
                     style={{ left: 210, width: 160, minWidth: 160 }}
                   >
                     <div className={styles.primaryText}>{row.customerName}</div>
-                    {row.customerEmail && (
-                      <div className={styles.secondaryText}>{row.customerEmail}</div>
-                    )}
+                  </td>
+                  <td className={`${styles.leftCell} ${styles.emailCell}`}>
+                    {row.customerEmail || "-"}
                   </td>
                   <td className={styles.leftCell}>{row.treatmentPackage}</td>
                   <td className={styles.leftCell}>{row.clinicName}</td>
+                  <td className={`${styles.leftCell} ${styles.emailCell}`}>
+                    {row.clinicEmail || "-"}
+                  </td>
                   <td className={styles.strongCell}>{formatMoney(row.saleAmount)}</td>
                   <td>
                     <span className={`${styles.statusPill} ${getOrderStatusClass(row.orderStatus, styles)}`}>
@@ -355,7 +375,12 @@ const ListOfTreatmentCommissions: React.FC = () => {
                       }
                     />
                   </td>
-                  <td className={styles.mutedCell}>{formatMoney(row.gstAmount)}</td>
+                  <td className={styles.mutedCell}>
+                    {formatMoney(row.gstAmount)}
+                    <div className={styles.secondaryText}>
+                      @ {row.gstPercent ?? DEFAULT_GST_PERCENT}%
+                    </div>
+                  </td>
                   <td>
                     <input
                       type="number"

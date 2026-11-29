@@ -18,9 +18,18 @@ interface ServiceCategory {
   name: string;
 }
 
+interface ClinicPricingInput {
+  payableAmount: string;
+  gstPercent: string;
+}
+
 export default function CreateTreatmentPlan() {
 const [selectedClinics,setSelectedClinics]
 =useState<string[]>([]);
+  // Per-clinic payable amount + GST %, keyed by clinic id.
+  const [clinicPricing, setClinicPricing] = useState<
+    Record<string, ClinicPricingInput>
+  >({});
   const [clinics, setClinics] = useState<Clinic[]>([]);
   const [serviceCategories, setServiceCategories] = useState<ServiceCategory[]>(
     []
@@ -124,6 +133,25 @@ prev.length ? prev : []
     );
   };
 
+  const handleClinicPricingChange = (
+    clinicId: string,
+    field: keyof ClinicPricingInput,
+    value: string
+  ) => {
+    // Allow digits with an optional decimal part (up to 2 places).
+    const cleaned = value.replace(/[^\d.]/g, "");
+    if (cleaned && !/^\d*\.?\d{0,2}$/.test(cleaned)) return;
+    setClinicPricing((prev) => ({
+      ...prev,
+      [clinicId]: {
+        payableAmount: prev[clinicId]?.payableAmount ?? "",
+        gstPercent: prev[clinicId]?.gstPercent ?? "",
+        [field]: cleaned,
+      },
+    }));
+    setNotification("");
+  };
+
   const toggleServiceCategory = (categoryName: string) => {
     setServiceCategory((prev) =>
       prev.includes(categoryName)
@@ -210,6 +238,15 @@ prev.length ? prev : []
       setNotification("Numeric fields must contain numbers only.");
       return;
     }
+    for (const clinicId of selectedClinics) {
+      const gst = clinicPricing[clinicId]?.gstPercent;
+      if (gst && Number(gst) > 100) {
+        const name =
+          clinics.find((c) => c._id === clinicId)?.clinicName || "a clinic";
+        setNotification(`GST % for ${name} cannot exceed 100.`);
+        return;
+      }
+    }
 
     try {
       const formData = new FormData();
@@ -219,6 +256,16 @@ formData.append(
 "clinic",
 JSON.stringify(selectedClinics)
 );
+      formData.append(
+        "clinicPricing",
+        JSON.stringify(
+          selectedClinics.map((clinicId) => ({
+            clinic: clinicId,
+            payableAmount: clinicPricing[clinicId]?.payableAmount ?? "",
+            gstPercent: clinicPricing[clinicId]?.gstPercent ?? "",
+          }))
+        )
+      );
       formData.append("description", description);
       formData.append("shortReelUrl", shortReelUrl);
    formData.append(
@@ -322,6 +369,63 @@ JSON.stringify(serviceCategory)
               </div>
             </div>
           </div>
+
+          {selectedClinics.length > 0 && (
+            <div className={styles.fullField}>
+              <label>Clinic Pricing</label>
+              <div className={styles.clinicPricingList}>
+                <div
+                  className={`${styles.clinicPricingRow} ${styles.clinicPricingHeader}`}
+                >
+                  <span>Clinic</span>
+                  <span>Payable Amount (₹)</span>
+                  <span>GST %</span>
+                </div>
+                {selectedClinics.map((clinicId) => {
+                  const clinic = clinics.find((c) => c._id === clinicId);
+                  if (!clinic) return null;
+                  const pricing = clinicPricing[clinicId];
+                  return (
+                    <div key={clinicId} className={styles.clinicPricingRow}>
+                      <span className={styles.clinicPricingName}>
+                        {clinic.clinicName}
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="e.g. 5000"
+                        aria-label={`Payable amount for ${clinic.clinicName}`}
+                        className={styles.input}
+                        value={pricing?.payableAmount ?? ""}
+                        onChange={(e) =>
+                          handleClinicPricingChange(
+                            clinicId,
+                            "payableAmount",
+                            e.target.value
+                          )
+                        }
+                      />
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="e.g. 18"
+                        aria-label={`GST % for ${clinic.clinicName}`}
+                        className={styles.input}
+                        value={pricing?.gstPercent ?? ""}
+                        onChange={(e) =>
+                          handleClinicPricingChange(
+                            clinicId,
+                            "gstPercent",
+                            e.target.value
+                          )
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className={styles.fullField}>
             <label>Plan Description</label>

@@ -53,6 +53,7 @@ import ListOfWorkshopTraning from "@/components/AdminPanel/ListOfWorkshopTraning
 import ListOfSupportTickets from "@/components/AdminPanel/ListOfSupportTickets";
 import ListOfTransactions from "@/components/AdminPanel/ListOfTransactions";
 import ListOfTreatmentCommissions from "@/components/AdminPanel/ListOfTreatmentCommissions";
+import ListOfShipments from "@/components/AdminPanel/ListOfShipments";
 
 /* ✅ DOCTOR */
 import CreateDoctor from "@/components/AdminPanel/CreateDoctor";
@@ -115,6 +116,7 @@ import {
   FiPlayCircle,
   FiHeadphones,
   FiDollarSign,
+  FiTruck,
   FiBarChart2,
   FiHeart,
   FiImage,
@@ -695,6 +697,7 @@ export default function SuperAdminDashboard() {
       "treatmentshorts",
       "supportTickets",
       "transactions",
+      "shipments",
       "treatmentCommission",
     ];
     const isOthersSection = othersSectionIds.includes(activeSection);
@@ -1028,6 +1031,7 @@ export default function SuperAdminDashboard() {
               { id: "treatmentshorts", label: "Treatment Shorts", icon: <FiPlayCircle /> },
               { id: "supportTickets", label: "Hiring & Support Tickets", icon: <FiHeadphones /> },
               { id: "transactions", label: "Transactions", icon: <FiDollarSign /> },
+              { id: "shipments", label: "Shipments (Shiprocket)", icon: <FiTruck /> },
               { id: "treatmentCommission", label: "Treatment Commission", icon: <FiBarChart2 /> },
             ].map((item) => (
               <li
@@ -1446,6 +1450,9 @@ export default function SuperAdminDashboard() {
               )}
               {canView("others") && activeSection === "transactions" && (
                 <ListOfTransactions />
+              )}
+              {canView("others") && activeSection === "shipments" && (
+                <ListOfShipments />
               )}
               {canView("others") && activeSection === "treatmentCommission" && (
                 <ListOfTreatmentCommissions />

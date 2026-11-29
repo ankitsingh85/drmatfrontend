@@ -5,13 +5,35 @@ import axios from "axios";
 import Cookies from "js-cookie";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { FiArrowUpRight, FiMapPin } from "react-icons/fi";
+import {
+  FiArrowUpRight,
+  FiCalendar,
+  FiCheck,
+  FiChevronRight,
+  FiClock,
+  FiCopy,
+  FiCreditCard,
+  FiDownload,
+  FiHelpCircle,
+  FiMapPin,
+  FiPackage,
+  FiPhone,
+  FiStar,
+  FiVideo,
+  FiXCircle,
+} from "react-icons/fi";
 import { useUser } from "@/context/UserContext";
-import styles from "@/styles/userpanel/orderdetail.module.css";
+import styles from "@/styles/userpanel/myOrderDetail.module.css";
 import { API_URL } from "@/config/api";
 import FullPageLoader from "@/components/common/FullPageLoader";
 import { useToast } from "@/context/ToastContext";
+import { useConfirm } from "@/context/ConfirmContext";
 import { formatInvoiceDate, printInvoice } from "@/lib/invoiceTemplate";
+import { OrderShipment, getShortDeliveryStatus } from "@/lib/shipmentTracking";
+import ShipmentTracker from "@/components/UserPanel/ShipmentTracker";
+import Topbar from "@/components/Layout/Topbar";
+import Footer from "@/components/Layout/Footer";
+import ProductReviewModal from "@/components/modal/ProductReviewModal";
 
 interface OrderProduct {
   id: string;
@@ -30,11 +52,21 @@ interface Order {
   orderType?: "product" | "treatment" | "consultation";
   products: OrderProduct[];
   totalAmount: number;
-  address: { type: string; address: string };
+  address: {
+    type: string;
+    address: string;
+    fullName?: string;
+    phone?: string;
+  };
   createdAt: string;
   paymentStatus?: string;
   status?: "Pending" | "Shipped" | "Delivered" | "Cancelled";
   paymentMethod?: string;
+  paymentMethodDetails?: string;
+  couponCode?: string;
+  discountAmount?: number;
+  treatmentStartedAt?: string;
+  shipment?: OrderShipment | null;
 }
 
 interface ResolvedUser {
@@ -95,7 +127,9 @@ const looksLikeTreatmentOrder = (order: Order | null) => {
 const UserOrderDetail: React.FC<OrderDetailProps> = ({ orderKey }) => {
   const router = useRouter();
   const toast = useToast();
+  const confirm = useConfirm();
   const { user, loading } = useUser();
+  const [reviewTarget, setReviewTarget] = useState<{ id: string; name: string } | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState("");
@@ -276,66 +310,95 @@ const UserOrderDetail: React.FC<OrderDetailProps> = ({ orderKey }) => {
     if (item.itemType === "consultation") return undefined;
     return `/product/${slugify(item.name)}`;
   };
-  const headerTitle = isConsultation
-    ? "Online Consultation Details"
-    : isTreatment
-    ? "Treatment Order Details"
-    : "Order Details";
-  const orderTitle = order
-    ? isConsultation
-      ? order.products.find((item) => item.itemType === "consultation")?.name ||
-        order.products[0]?.name ||
-        "online consultation"
-      : isTreatment
-      ? order.products.find((item) => item.itemType === "treatment")?.name ||
-        order.products[0]?.name ||
-        "treatment booking"
-      : order.products.find((item) => item.itemType !== "treatment")?.name ||
-        order.products[0]?.name ||
-        "order"
-    : "";
   const invoiceRef = order ? `INV-${order._id.slice(-8).toUpperCase()}` : "";
+  const [cancelling, setCancelling] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  // Steps for orders that aren't shipped by courier (product orders use
+  // the ShipmentTracker instead).
+  const steps = isConsultation
+    ? ["Booking placed", "Payment confirmed", "Consult with doctor"]
+    : ["Booking placed", "Payment confirmed", "Visit clinic", "Treatment started"];
+
+  const isPaid = ["paid", "success", "completed"].includes(
+    String(order?.paymentStatus || "").toLowerCase()
+  );
+  const isCancelled = order?.status === "Cancelled";
 
   const progressStage = useMemo(() => {
     if (!order) return 0;
-
-    const status = String(order.status || "").toLowerCase();
-    const paymentStatus = String(order.paymentStatus || "").toLowerCase();
-
-    if (status === "cancelled") return -1;
-    if (status === "delivered") return 3;
-    if (status === "shipped") return 2;
-    if (paymentStatus === "paid") return 1;
+    if (isCancelled) return -1;
+    if (isTreatment && order.treatmentStartedAt) return 3;
+    if (isPaid) return 2;
     return 0;
-  }, [order]);
+  }, [order, isCancelled, isPaid, isTreatment]);
 
-  const steps = isConsultation
-    ? ["Booking Placed", "Confirmed", "Consultation Scheduled", "Completed"]
-    : isTreatment
-    ? ["Booking Placed", "Confirmed", "In Progress", "Completed"]
-    : ["Order Placed", "Confirmed", "Shipped", "Delivered"];
-
-  const statusCardClass = useMemo(() => {
-    const paymentStatus = String(order?.paymentStatus || "").toLowerCase();
-    if (["success", "paid", "completed"].includes(paymentStatus)) {
-      return styles.statusCardSuccess;
-    }
-    if (["failed", "cancelled", "declined"].includes(paymentStatus)) {
-      return styles.statusCardFailed;
-    }
-    if (["pending", "processing"].includes(paymentStatus)) {
-      return styles.statusCardPending;
-    }
-    return "";
-  }, [order?.paymentStatus]);
-
-  const formatMoney = (value: number) => `Rs. ${value.toLocaleString("en-IN")}`;
+  const formatMoney = (value: number) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
+  const formatDate = (value: string) =>
+    new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
   const orderTypeLabel = isConsultation
     ? "Online consultation"
     : isTreatment
     ? "Treatment booking"
     : "Product order";
+
+  const backSection = isConsultation ? "consultationorders" : isTreatment ? "treatmentorders" : "orderhistory";
+  const backLabel = isConsultation ? "My consultations" : isTreatment ? "My treatments" : "My orders";
+
+  const itemsTotal = order
+    ? order.products.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0)
+    : 0;
+  const discount = Number(order?.discountAmount || 0);
+
+  const canCancel =
+    Boolean(order) &&
+    !isTreatment &&
+    !isConsultation &&
+    !isCancelled &&
+    order?.status !== "Delivered" &&
+    order?.status !== "Shipped" &&
+    getShortDeliveryStatus(order as Order).stepIndex < 2;
+
+  const handleCancel = async () => {
+    if (!order || !resolvedUser?.id) return;
+    const ok = await confirm("Cancel this order? This cannot be undone.", {
+      title: "Cancel order",
+      confirmLabel: "Cancel Order",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      setCancelling(true);
+      await axios.put(
+        `${API_URL}/orders/${order._id}/cancel`,
+        {},
+        {
+          headers: {
+            "x-user-id": resolvedUser.id,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        }
+      );
+      setOrder((prev) => (prev ? { ...prev, status: "Cancelled" } : prev));
+      toast.success("Order cancelled successfully");
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to cancel order");
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const copyOrderId = async () => {
+    if (!order) return;
+    try {
+      await navigator.clipboard.writeText(order._id);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard blocked — the short id is visible anyway.
+    }
+  };
 
   const handlePrintInvoice = () => {
     if (!order) return;
@@ -349,7 +412,7 @@ const UserOrderDetail: React.FC<OrderDetailProps> = ({ orderKey }) => {
       docSubtitle: "Customer order invoice",
       orderTypeLabel,
       paymentStatus: order.paymentStatus || "Pending",
-      paymentMethod: order.paymentMethod || "Online payment",
+      paymentMethod: order.paymentMethodDetails || order.paymentMethod || "Online payment",
       logoUrl: `${window.location.origin}/logo.jpeg`,
       billTo: {
         name: resolvedUser?.name || "Customer",
@@ -358,7 +421,7 @@ const UserOrderDetail: React.FC<OrderDetailProps> = ({ orderKey }) => {
       },
       shipTo: isConsultation
         ? { name: resolvedUser?.name || "Customer", address: "Online — no delivery address required" }
-        : { name: resolvedUser?.name || "Customer", address: shippingAddress },
+        : { name: order.address?.fullName || resolvedUser?.name || "Customer", address: shippingAddress },
       items: order.products.map((item) => ({
         name: item.name,
         meta:
@@ -379,230 +442,385 @@ const UserOrderDetail: React.FC<OrderDetailProps> = ({ orderKey }) => {
     }
   };
 
-  if (loading) {
+  const renderState = (title: string, text: string, action?: React.ReactNode) => (
+    <>
+      <Topbar />
+      <div className={styles.page}>
+        <div className={styles.state}>
+          <h3>{title}</h3>
+          <p>{text}</p>
+          {action}
+        </div>
+      </div>
+    </>
+  );
+
+  if (loading || fetching || !orderKey) {
     return <FullPageLoader />;
   }
 
   if (!resolvedUser?.id) {
-    return (
-      <div className={styles.stateWrap}>
-        <h3>Login required</h3>
-        <p>Please log in to view order details.</p>
-      </div>
+    return renderState(
+      "Login required",
+      "Please log in to view order details.",
+      <Link href="/Login" className={styles.primaryBtn}>
+        Log in
+      </Link>
     );
-  }
-
-  if (fetching) {
-    return <FullPageLoader />;
-  }
-
-  if (!orderKey) {
-    return <FullPageLoader />;
   }
 
   if (error) {
-    return (
-      <div className={styles.stateWrap}>
-        <p className={styles.error}>Error: {error}</p>
-      </div>
-    );
+    return renderState("Couldn't load this order", error);
   }
 
   if (!order) {
-    return (
-      <div className={styles.stateWrap}>
-        <h3>Order not found</h3>
-        <p>We could not find this order in your account.</p>
-        <button className={styles.backBtn} onClick={() => router.back()}>
-          Go Back
-        </button>
-      </div>
+    return renderState(
+      "Order not found",
+      "We could not find this order in your account.",
+      <Link href={`/UserDashboard?section=${backSection}`} className={styles.primaryBtn}>
+        Back to {backLabel.toLowerCase()}
+      </Link>
     );
   }
 
+  const deliveryName = order.address?.fullName || resolvedUser?.name;
+  const deliveryPhone = order.address?.phone;
+
   return (
-    <div className={styles.page}>
-      <div className={styles.container}>
-        <div className={styles.topBar}>
-          <button className={styles.backBtn} onClick={() => router.back()}>
-            Back to Orders
-          </button>
-          <button className={styles.printBtn} onClick={handlePrintInvoice}>
-            Download Invoice
-          </button>
-        </div>
+    <>
+      <Topbar />
+      <div className={styles.page}>
+        <div className={styles.container}>
+          <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+            <Link href="/UserDashboard">My account</Link>
+            <FiChevronRight />
+            <Link href={`/UserDashboard?section=${backSection}`}>{backLabel}</Link>
+            <FiChevronRight />
+            <span>#{order._id.slice(-8).toUpperCase()}</span>
+          </nav>
 
-        <div className={styles.hero}>
-          <div>
-            <p className={styles.eyebrow}>{headerTitle}</p>
-            <h1>{orderTitle}</h1>
-            <p className={styles.subtle}>
-              Order #{order._id.slice(-8)}{" "}
-              <span style={{ opacity: 0.65 }}>
-                {`• ${slugify(orderTitle)}`}
-              </span>
-              <br />
-              Placed on {new Date(order.createdAt).toLocaleDateString("en-IN")} at{" "}
-              {new Date(order.createdAt).toLocaleTimeString("en-IN")}
-            </p>
+          <div className={styles.header}>
+            <div>
+              <h1>{isConsultation ? "Consultation details" : isTreatment ? "Treatment details" : "Order details"}</h1>
+              <div className={styles.headerMeta}>
+                <span>
+                  {isTreatment || isConsultation ? "Booked on" : "Ordered on"}{" "}
+                  <strong>{formatDate(order.createdAt)}</strong>
+                </span>
+                <span className={styles.dotSep} />
+                <span className={styles.orderId}>
+                  Order #{order._id.slice(-8).toUpperCase()}
+                  <button type="button" className={styles.iconBtn} onClick={copyOrderId} aria-label="Copy order ID">
+                    {copied ? <FiCheck /> : <FiCopy />}
+                  </button>
+                </span>
+              </div>
+            </div>
+            <div className={styles.headerActions}>
+              <button type="button" className={styles.secondaryBtn} onClick={handlePrintInvoice}>
+                <FiDownload /> Invoice
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => router.push("/UserDashboard?section=helpcenter")}
+              >
+                <FiHelpCircle /> Need help?
+              </button>
+            </div>
           </div>
-          <div className={`${styles.statusCard} ${statusCardClass}`}>
-            <span>Payment Status</span>
-            <strong>{order.paymentStatus || "Pending"}</strong>
-            <p>
-              {isConsultation
-                ? "Online consultation invoice"
-                : isTreatment
-                ? "Treatment booking invoice"
-                : "Product order invoice"}
-            </p>
-          </div>
-        </div>
 
-        <div className={styles.timelineCard}>
-          <div className={styles.timelineHeader}>
-            <h2>Order Progress</h2>
-            <span className={styles.orderTypeTag}>
-              {isConsultation ? "Consultation Order" : isTreatment ? "Treatment Order" : "Product Order"}
-            </span>
-          </div>
-          {progressStage === -1 ? (
-            <div className={styles.cancelledBox}>This order has been cancelled.</div>
-          ) : (
-            <div className={styles.timeline}>
-              {steps.map((step, index) => {
-                const active = index <= progressStage;
-                return (
-                  <div key={step} className={styles.timelineStep}>
-                    <div className={`${styles.timelineDot} ${active ? styles.timelineDotActive : ""}`}>
-                      {index + 1}
+          <div className={styles.layout}>
+            <div className={styles.main}>
+              {/* Status */}
+              {!isConsultation && !isTreatment && !isCancelled ? (
+                <ShipmentTracker
+                  order={order}
+                  ownerHeaders={{ "x-user-id": resolvedUser.id }}
+                  onOrderStatusChange={(next) =>
+                    setOrder((prev) => (prev ? { ...prev, status: next } : prev))
+                  }
+                />
+              ) : (
+                <div className={styles.card}>
+                  <div
+                    className={`${styles.banner} ${
+                      styles[
+                        isCancelled
+                          ? "tone_muted"
+                          : progressStage >= steps.length - 1
+                          ? "tone_success"
+                          : "tone_progress"
+                      ]
+                    }`}
+                  >
+                    <div className={styles.bannerIcon}>
+                      {isCancelled ? (
+                        <FiXCircle />
+                      ) : isConsultation ? (
+                        <FiVideo />
+                      ) : progressStage >= 3 ? (
+                        <FiCheck />
+                      ) : (
+                        <FiCalendar />
+                      )}
                     </div>
-                    <div className={styles.timelineLabel}>
-                      <strong>{step}</strong>
-                      <span>{active ? "Completed or in progress" : "Waiting"}</span>
+                    <div>
+                      <h2>
+                        {isCancelled
+                          ? "This order was cancelled"
+                          : isConsultation
+                          ? "Consultation booked"
+                          : progressStage >= 3
+                          ? "Treatment started"
+                          : "Booking confirmed"}
+                      </h2>
+                      <p>
+                        {isCancelled
+                          ? "If you were charged, the refund is processed to your original payment method."
+                          : isConsultation
+                          ? "Join the video call from your dashboard when the doctor connects."
+                          : progressStage >= 3 && order.treatmentStartedAt
+                          ? `Started on ${formatDate(order.treatmentStartedAt)}`
+                          : treatmentClinicItem?.clinicName
+                          ? `Visit ${treatmentClinicItem.clinicName} to begin your treatment.`
+                          : "Your clinic will begin your treatment."}
+                      </p>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+                  {!isCancelled && (
+                    <ol
+                      className={styles.steps}
+                      style={{ ["--count" as string]: steps.length } as React.CSSProperties}
+                    >
+                      {steps.map((step, index) => {
+                        const done = index < progressStage || progressStage >= steps.length - 1;
+                        const current = index === progressStage && !done;
+                        return (
+                          <li
+                            key={step}
+                            className={`${styles.step} ${done ? styles.stepDone : ""} ${
+                              current ? styles.stepCurrent : ""
+                            }`}
+                          >
+                            <span className={styles.stepDot}>{done ? <FiCheck /> : index + 1}</span>
+                            <span className={styles.stepLabel}>{step}</span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </div>
+              )}
 
-        <div className={styles.grid}>
-          <div className={styles.card}>
-            <div className={styles.cardHeader}>
-              <h2>Items</h2>
-              <span>{order.products.length} item(s)</span>
+              {/* Items */}
+              <div className={styles.card}>
+                <div className={styles.cardHead}>
+                  <h2>
+                    <FiPackage /> {isTreatment ? "Treatment" : isConsultation ? "Consultation" : "Items"}
+                  </h2>
+                  <span>
+                    {order.products.length} item{order.products.length > 1 ? "s" : ""}
+                  </span>
+                </div>
+                <div className={styles.cardBody}>
+                  {order.products.map((item) => (
+                    <div key={`${order._id}-${item.id}`} className={styles.item}>
+                      {item.image ? (
+                        <img src={item.image} alt={item.name} className={styles.thumb} />
+                      ) : (
+                        <div className={`${styles.thumb} ${styles.thumbFallback}`}>
+                          <FiPackage />
+                        </div>
+                      )}
+                      <div className={styles.itemInfo}>
+                        <p className={styles.itemName}>{item.name}</p>
+                        <div className={styles.itemMeta}>
+                          Qty {item.quantity} × {formatMoney(item.price)}
+                        </div>
+                        {item.itemType === "treatment" &&
+                          item.clinicName &&
+                          (clinicHref(item.clinicId) ? (
+                            <Link href={clinicHref(item.clinicId)!} className={styles.clinicChip}>
+                              <FiMapPin />
+                              <span>
+                                {item.clinicName}
+                                {item.clinicAddress ? ` — ${item.clinicAddress}` : ""}
+                              </span>
+                            </Link>
+                          ) : (
+                            <span className={styles.clinicChip}>
+                              <FiMapPin />
+                              <span>
+                                {item.clinicName}
+                                {item.clinicAddress ? ` — ${item.clinicAddress}` : ""}
+                              </span>
+                            </span>
+                          ))}
+                        <div className={styles.itemLinks}>
+                          {itemDetailHref(item) && (
+                            <Link href={itemDetailHref(item)!} className={styles.textLink}>
+                              {item.itemType === "treatment" ? "View treatment" : "Buy it again"}
+                              <FiArrowUpRight />
+                            </Link>
+                          )}
+                          {isPaid &&
+                            !isCancelled &&
+                            item.itemType !== "treatment" &&
+                            item.itemType !== "consultation" && (
+                              <button
+                                type="button"
+                                className={styles.textLink}
+                                onClick={() => setReviewTarget({ id: item.id, name: item.name })}
+                              >
+                                <FiStar /> Write a review
+                              </button>
+                            )}
+                        </div>
+                      </div>
+                      <div className={styles.itemPrice}>{formatMoney(item.price * item.quantity)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
-            <div className={styles.items}>
-              {order.products.map((item) => (
-                <div key={`${order._id}-${item.id}`} className={styles.itemRow}>
-                  <div className={styles.itemLeft}>
-                    <img
-                      src={item.image || "/skin_hair.jpg"}
-                      alt={item.name}
-                      className={styles.itemImage}
-                    />
-                    <div>
-                      <p className={styles.itemName}>{item.name}</p>
-                      <span className={styles.itemMeta}>Qty: {item.quantity}</span>
-                      {itemDetailHref(item) && (
-                        <Link href={itemDetailHref(item)!} className={styles.itemViewLink}>
-                          <span>
-                            View {item.itemType === "treatment" ? "Treatment" : "Product"}
-                          </span>
-                          <FiArrowUpRight className={styles.clinicLinkArrow} />
+
+            <aside className={styles.side}>
+              {/* Where */}
+              <div className={styles.card}>
+                <div className={styles.cardHead}>
+                  <h2>
+                    {isConsultation ? <FiVideo /> : <FiMapPin />}
+                    {isConsultation ? "Consultation" : isTreatment ? "Clinic" : "Delivery address"}
+                  </h2>
+                </div>
+                <div className={styles.cardBody}>
+                  {isConsultation ? (
+                    <>
+                      <p className={styles.addressName}>Online video consultation</p>
+                      <p className={styles.addressText}>No visit or delivery needed.</p>
+                    </>
+                  ) : isTreatment ? (
+                    <>
+                      <p className={styles.addressName}>{treatmentClinicItem?.clinicName || "Clinic"}</p>
+                      <p className={styles.addressText}>
+                        {treatmentClinicItem?.clinicAddress || order.address?.address}
+                      </p>
+                      {clinicHref(treatmentClinicItem?.clinicId) && (
+                        <Link
+                          href={clinicHref(treatmentClinicItem?.clinicId)!}
+                          className={styles.textLink}
+                          style={{ marginTop: 10 }}
+                        >
+                          View clinic <FiArrowUpRight />
                         </Link>
                       )}
-                      {item.itemType === "treatment" && item.clinicName && (
-                        clinicHref(item.clinicId) ? (
-                          <Link href={clinicHref(item.clinicId)!} className={styles.clinicLink}>
-                            <FiMapPin />
-                            <span>
-                              {item.clinicName}
-                              {item.clinicAddress ? ` — ${item.clinicAddress}` : ""}
-                            </span>
-                            <FiArrowUpRight className={styles.clinicLinkArrow} />
-                          </Link>
-                        ) : (
-                          <p className={styles.clinicInfo}>
-                            Clinic: {item.clinicName}
-                            {item.clinicAddress ? ` — ${item.clinicAddress}` : ""}
-                          </p>
-                        )
+                    </>
+                  ) : (
+                    <>
+                      {deliveryName && <p className={styles.addressName}>{deliveryName}</p>}
+                      <p className={styles.addressText}>{order.address?.address}</p>
+                      {deliveryPhone && (
+                        <div className={styles.addressPhone}>
+                          <FiPhone /> {deliveryPhone}
+                        </div>
                       )}
+                      {order.address?.type && <span className={styles.tag}>{order.address.type}</span>}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Payment */}
+              <div className={styles.card}>
+                <div className={styles.cardHead}>
+                  <h2>
+                    <FiCreditCard /> Payment summary
+                  </h2>
+                </div>
+                <div className={styles.cardBody}>
+                  <div className={styles.rows}>
+                    <div className={styles.row}>
+                      <span>
+                        Item total ({order.products.reduce((n, i) => n + Number(i.quantity || 1), 0)})
+                      </span>
+                      <strong>{formatMoney(itemsTotal)}</strong>
+                    </div>
+                    {discount > 0 && (
+                      <div className={`${styles.row} ${styles.discount}`}>
+                        <span>Coupon{order.couponCode ? ` (${order.couponCode})` : ""}</span>
+                        <strong>− {formatMoney(discount)}</strong>
+                      </div>
+                    )}
+                    {!isTreatment && !isConsultation && (
+                      <div className={styles.row}>
+                        <span>Delivery</span>
+                        <strong className={styles.free}>Free</strong>
+                      </div>
+                    )}
+                    <div className={`${styles.row} ${styles.totalRow}`}>
+                      <span>Total paid</span>
+                      <strong>{formatMoney(order.totalAmount)}</strong>
                     </div>
                   </div>
-                  <div className={styles.itemPrice}>
-                    <span>{formatMoney(item.price)}</span>
-                    <strong>{formatMoney(item.price * item.quantity)}</strong>
+                  <div className={`${styles.payNote} ${isPaid ? "" : styles.payNotePending}`}>
+                    {isPaid ? <FiCheck /> : <FiClock />}
+                    <span>
+                      {isPaid
+                        ? `Paid${
+                            order.paymentMethodDetails || order.paymentMethod
+                              ? ` via ${order.paymentMethodDetails || order.paymentMethod}`
+                              : " online"
+                          }`
+                        : `Payment ${order.paymentStatus || "pending"}`}
+                    </span>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
+              </div>
 
-          <div className={styles.card}>
-            <div className={styles.cardHeader}>
-              <h2>
-                {isConsultation ? "Consultation & Summary" : isTreatment ? "Clinic & Summary" : "Delivery & Summary"}
-              </h2>
-              <span>Order details</span>
-            </div>
-            <div className={styles.summaryList}>
-              {!isConsultation && (
-                <>
-                  <div className={styles.summaryRow}>
-                    <span>{isTreatment ? "Clinic" : "Deliver To"}</span>
-                    {isTreatment && clinicHref(treatmentClinicItem?.clinicId) ? (
-                      <Link
-                        href={clinicHref(treatmentClinicItem?.clinicId)!}
-                        className={styles.clinicSummaryLink}
+              {/* Help / actions */}
+              <div className={styles.card}>
+                <div className={styles.cardBody}>
+                  <p className={styles.helpText}>
+                    {canCancel
+                      ? "Changed your mind? You can cancel until the order is shipped."
+                      : "Questions about this order? Our support team is happy to help."}
+                  </p>
+                  <div className={styles.helpActions}>
+                    {canCancel && (
+                      <button
+                        type="button"
+                        className={`${styles.dangerBtn} ${styles.fullWidth}`}
+                        onClick={handleCancel}
+                        disabled={cancelling}
                       >
-                        {treatmentClinicItem?.clinicName}
-                        <FiArrowUpRight />
-                      </Link>
-                    ) : (
-                      <strong>
-                        {isTreatment
-                          ? treatmentClinicItem?.clinicName || order.address.type
-                          : order.address.type}
-                      </strong>
+                        <FiXCircle /> {cancelling ? "Cancelling..." : "Cancel order"}
+                      </button>
                     )}
+                    <button
+                      type="button"
+                      className={`${styles.secondaryBtn} ${styles.fullWidth}`}
+                      onClick={() => router.push("/UserDashboard?section=helpcenter")}
+                    >
+                      <FiHelpCircle /> Contact support
+                    </button>
                   </div>
-                  <div className={styles.summaryRow}>
-                    <span>{isTreatment ? "Clinic Address" : "Address"}</span>
-                    <strong>
-                      {isTreatment
-                        ? treatmentClinicItem?.clinicAddress || order.address.address
-                        : order.address.address}
-                    </strong>
-                  </div>
-                </>
-              )}
-              {isConsultation && (
-                <div className={styles.summaryRow}>
-                  <span>Consultation Mode</span>
-                  <strong>Online video consultation</strong>
                 </div>
-              )}
-              <div className={styles.summaryRow}>
-                <span>Order Status</span>
-                <strong>{order.status || "Pending"}</strong>
               </div>
-              <div className={styles.summaryRow}>
-                <span>Payment Status</span>
-                <strong>{order.paymentStatus || "Pending"}</strong>
-              </div>
-              <div className={`${styles.summaryRow} ${styles.totalRow}`}>
-                <span>Total Amount</span>
-                <strong>{formatMoney(order.totalAmount)}</strong>
-              </div>
-            </div>
+            </aside>
           </div>
         </div>
       </div>
-    </div>
+      <Footer />
+
+      {reviewTarget && (
+        <ProductReviewModal
+          productId={reviewTarget.id}
+          productName={reviewTarget.name}
+          onClose={() => setReviewTarget(null)}
+        />
+      )}
+    </>
   );
 };
 

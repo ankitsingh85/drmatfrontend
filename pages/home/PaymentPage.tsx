@@ -252,6 +252,28 @@ const PaymentPage: React.FC = () => {
     setCouponError("");
   };
 
+  // Check each advertised coupon against the current cart total so only the
+  // usable ones are clickable. Usable coupons come first, highest saving
+  // first; locked ones follow, closest to unlocking first. The server still
+  // does the full check (per-customer limit, new-user, category) on Apply.
+  const couponOptions = useMemo(() => {
+    const options = publicCoupons.map((coupon) => {
+      const minCart = coupon.cartValue || 0;
+      const shortBy = Math.max(0, minCart - subtotal);
+      let estimatedSaving =
+        coupon.discountType === "percent"
+          ? (subtotal * coupon.discountValue) / 100
+          : coupon.discountValue;
+      if (coupon.maxDiscount) estimatedSaving = Math.min(estimatedSaving, coupon.maxDiscount);
+      estimatedSaving = Math.round(Math.min(estimatedSaving, subtotal) * 100) / 100;
+      return { coupon, usable: shortBy === 0, shortBy, estimatedSaving };
+    });
+    return options.sort((a, b) => {
+      if (a.usable !== b.usable) return a.usable ? -1 : 1;
+      return a.usable ? b.estimatedSaving - a.estimatedSaving : a.shortBy - b.shortBy;
+    });
+  }, [publicCoupons, subtotal]);
+
   const handleApplyPublicCoupon = (code: string) => {
     setCouponInput(code);
     handleApplyCoupon(code);
@@ -375,12 +397,31 @@ const PaymentPage: React.FC = () => {
         ? { couponCode: appliedCoupon.code, discountAmount: appliedCoupon.discount }
         : {};
 
+      // Structured address parts from the address page — only meaningful
+      // when something is actually being delivered.
+      const queryValue = (key: string) => {
+        const value = router.query[key];
+        return String((Array.isArray(value) ? value[0] : value) || "").trim();
+      };
+      const shippingParts =
+        isConsultationCheckout || isTreatmentCheckout
+          ? {}
+          : {
+              fullName: queryValue("shipName") || undefined,
+              phone: queryValue("shipPhone") || undefined,
+              line1: queryValue("shipLine") || undefined,
+              city: queryValue("shipCity") || undefined,
+              state: queryValue("shipState") || undefined,
+              pincode: queryValue("shipPincode") || undefined,
+            };
+
       const savedOrders = await createOrder(
         activeItems,
         grandTotal,
         {
           type: String(orderAddressType),
           address: String(orderAddressText),
+          ...shippingParts,
         },
         isConsultationCheckout ? "consultation" : isTreatmentCheckout ? "treatment" : "product",
         isClinicCheckout
@@ -918,11 +959,12 @@ const PaymentPage: React.FC = () => {
             ))}
           </div>
 
-          {!appliedCoupon && publicCoupons.length > 0 && (
+          {!appliedCoupon && couponOptions.length > 0 && (
             <div style={{ margin: "16px 0", display: "flex", flexDirection: "column", gap: 8 }}>
-              {publicCoupons.map((coupon) => (
+              {couponOptions.map(({ coupon, usable, shortBy, estimatedSaving }) => (
                 <div
                   key={coupon.couponCode}
+                  aria-disabled={!usable}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -930,38 +972,51 @@ const PaymentPage: React.FC = () => {
                     gap: 10,
                     padding: "10px 14px",
                     borderRadius: 10,
-                    background: "#eff6ff",
-                    border: "1px dashed #93c5fd",
+                    background: usable ? "#eff6ff" : "#f8fafc",
+                    border: usable ? "1px dashed #93c5fd" : "1px dashed #cbd5e1",
+                    opacity: usable ? 1 : 0.75,
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 700, color: "#1d4ed8" }}>
+                    <div style={{ fontWeight: 700, color: usable ? "#1d4ed8" : "#64748b" }}>
                       {coupon.couponCode} — {coupon.couponName}
                     </div>
-                    <div style={{ fontSize: 13, color: "#1e40af" }}>
+                    <div style={{ fontSize: 13, color: usable ? "#1e40af" : "#64748b" }}>
                       {coupon.discountType === "percent"
                         ? `${coupon.discountValue}% off`
                         : `₹${coupon.discountValue} off`}
                       {coupon.maxDiscount ? ` (up to ₹${coupon.maxDiscount})` : ""}
                       {coupon.cartValue ? ` on orders above ₹${coupon.cartValue}` : ""}
                     </div>
+                    {usable ? (
+                      estimatedSaving > 0 && (
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: "#15803d", marginTop: 2 }}>
+                          You save ₹{estimatedSaving} on this order
+                        </div>
+                      )
+                    ) : (
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: "#b45309", marginTop: 2 }}>
+                        Add items worth ₹{Math.ceil(shortBy)} more to unlock
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
                     onClick={() => handleApplyPublicCoupon(coupon.couponCode)}
-                    disabled={couponLoading}
+                    disabled={couponLoading || !usable}
+                    title={usable ? undefined : `Minimum cart value ₹${coupon.cartValue}`}
                     style={{
                       border: "none",
                       borderRadius: 8,
                       padding: "8px 14px",
-                      background: "#1d4ed8",
-                      color: "#fff",
+                      background: usable ? "#1d4ed8" : "#cbd5e1",
+                      color: usable ? "#fff" : "#475569",
                       fontWeight: 700,
-                      cursor: couponLoading ? "default" : "pointer",
+                      cursor: !usable || couponLoading ? "not-allowed" : "pointer",
                       whiteSpace: "nowrap",
                     }}
                   >
-                    Apply
+                    {usable ? "Apply" : "Locked"}
                   </button>
                 </div>
               ))}

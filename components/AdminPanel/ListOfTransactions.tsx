@@ -19,6 +19,7 @@ import {
   FiRefreshCw,
   FiSearch,
   FiTrendingUp,
+  FiUserPlus,
   FiUsers,
   FiVideo,
 } from "react-icons/fi";
@@ -35,7 +36,8 @@ type TransactionCategory =
   | "consultation"
   | "course"
   | "workshop"
-  | "clinicSubscription";
+  | "clinicSubscription"
+  | "hiringFee";
 
 type TabKey = TransactionCategory | "onlinetest" | "all";
 
@@ -51,6 +53,7 @@ interface PopulatedUser {
   _id: string;
   name?: string;
   email?: string;
+  contactNo?: string;
 }
 
 interface PopulatedClinic {
@@ -87,6 +90,13 @@ interface TransactionOrder {
   b2bUserId?: PopulatedB2BUser | null;
   address?: { type?: string; address?: string };
   subscriptionMeta?: { billingCycle?: string; startDate?: string; endDate?: string };
+  hiringMeta?: {
+    requestNumber?: string;
+    requesterType?: string;
+    roleRequired?: string;
+    razorpayPaymentId?: string;
+    source?: string;
+  };
   treatmentStartedAt?: string;
   // Consultation-only — every doctor connection this patient has for the
   // ordered service (re-derived from the chat, since there's no direct
@@ -180,6 +190,14 @@ const CATEGORY_META: Record<TabKey, CategoryMeta> = {
     badgeBg: "#cffafe",
     badgeColor: "#0e7490",
   },
+  hiringFee: {
+    label: "Hiring Fee",
+    icon: <FiUserPlus />,
+    color: "#059669",
+    colorDark: "#047857",
+    badgeBg: "#d1fae5",
+    badgeColor: "#047857",
+  },
   onlinetest: {
     label: "Online Test",
     icon: <FiClipboard />,
@@ -199,6 +217,7 @@ const TAB_ORDER: TabKey[] = [
   "workshop",
   "consultation",
   "clinicSubscription",
+  "hiringFee",
   "onlinetest",
 ];
 
@@ -223,7 +242,7 @@ const getBuyerEmail = (order: TransactionOrder) => {
 const getBuyerPhone = (order: TransactionOrder) => {
   if (order.ownerType === "b2buser") return order.b2bUserId?.contactNo || "";
   if (order.ownerType === "clinic") return order.clinicId?.contactNumber || "";
-  return "";
+  return order.userId?.contactNo || "";
 };
 
 const getItemsSummary = (order: TransactionOrder) =>
@@ -262,11 +281,13 @@ const buildTransactionInvoice = (order: TransactionOrder) => {
     docSubtitle: `${meta.label} invoice`,
     orderTypeLabel: meta.label,
     paymentStatus: order.paymentStatus || "Pending",
-    paymentMethod: "Online payment",
+    paymentMethod: order.paymentMethodDetails || "Online payment",
     logoUrl: `${typeof window !== "undefined" ? window.location.origin : ""}/logo.jpeg`,
     billTo,
     shipTo:
-      order.category === "clinicSubscription" || order.category === "consultation"
+      order.category === "clinicSubscription" ||
+      order.category === "consultation" ||
+      order.category === "hiringFee"
         ? { name: billTo.name, address: "Service — no delivery address required" }
         : billTo,
     items: (order.products || []).map((p) => ({
@@ -354,6 +375,7 @@ const ListOfTransactions: React.FC = () => {
       course: 0,
       workshop: 0,
       clinicSubscription: 0,
+      hiringFee: 0,
     };
     orders.forEach((o) => {
       counts[o.category] = (counts[o.category] || 0) + 1;
@@ -378,6 +400,7 @@ const ListOfTransactions: React.FC = () => {
           o._id.toLowerCase().includes(term) ||
           getBuyerName(o).toLowerCase().includes(term) ||
           getBuyerEmail(o).toLowerCase().includes(term) ||
+          getBuyerPhone(o).toLowerCase().includes(term) ||
           getItemsSummary(o).toLowerCase().includes(term);
         if (!matchesSearch) return false;
       }
@@ -431,6 +454,7 @@ const ListOfTransactions: React.FC = () => {
         ...(showCategory ? ["Category"] : []),
         "Buyer",
         "Email",
+        "Phone",
         "Items",
         "Original Amount",
         "Coupon Code",
@@ -447,6 +471,7 @@ const ListOfTransactions: React.FC = () => {
         ...(showCategory ? [CATEGORY_META[o.category].label] : []),
         getBuyerName(o),
         getBuyerEmail(o),
+        getBuyerPhone(o),
         getItemsSummary(o),
         String(getSubtotal(o)),
         o.couponCode || "",
@@ -512,7 +537,8 @@ const ListOfTransactions: React.FC = () => {
           <td>${escapeHtml(`#${o._id.slice(-8).toUpperCase()}`)}</td>
           ${showCategory ? `<td>${escapeHtml(CATEGORY_META[o.category].label)}</td>` : ""}
           <td>${escapeHtml(getBuyerName(o))}</td>
-          <td>${escapeHtml(getBuyerEmail(o))}</td>
+          <td>${escapeHtml(getBuyerEmail(o) || "—")}</td>
+          <td>${escapeHtml(getBuyerPhone(o) || "—")}</td>
           <td>${escapeHtml(getItemsSummary(o))}</td>
           <td>${escapeHtml(formatMoney(getSubtotal(o)))}</td>
           <td>${escapeHtml(o.couponCode || "—")}</td>
@@ -567,6 +593,7 @@ const ListOfTransactions: React.FC = () => {
                 ${showCategory ? "<th>Category</th>" : ""}
                 <th>Buyer</th>
                 <th>Email</th>
+                <th>Phone</th>
                 <th>Items</th>
                 <th>Original Amount</th>
                 <th>Coupon Code</th>
@@ -790,6 +817,8 @@ const ListOfTransactions: React.FC = () => {
                         >
                           Buyer
                         </th>
+                        <th style={{ minWidth: 210 }}>Email</th>
+                        <th style={{ minWidth: 130 }}>Phone</th>
                         <th>Items</th>
                         <th>Original Amount</th>
                         <th>Coupon</th>
@@ -844,8 +873,9 @@ const ListOfTransactions: React.FC = () => {
                               }}
                             >
                               <div className={styles.buyerName}>{getBuyerName(o)}</div>
-                              <div className={styles.buyerEmail}>{getBuyerEmail(o)}</div>
                             </td>
+                            <td className={styles.contactCell}>{getBuyerEmail(o) || "—"}</td>
+                            <td className={styles.contactCell}>{getBuyerPhone(o) || "—"}</td>
                             <td>{getItemsSummary(o)}</td>
                             <td className={styles.amountCell}>{formatMoney(subtotal)}</td>
                             <td>{o.couponCode || "—"}</td>

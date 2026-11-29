@@ -3,6 +3,8 @@
 import React, { useMemo, useState } from "react";
 import {
   FiCalendar,
+  FiCheckCircle,
+  FiCreditCard,
   FiFolder,
   FiPaperclip,
   FiRefreshCw,
@@ -13,8 +15,12 @@ import {
 import { resolveMediaUrl } from "@/lib/media";
 import styles from "@/styles/supportTicket.module.css";
 import HiringDetailsCard from "./HiringDetailsCard";
+import HiringFeeCard from "./HiringFeeCard";
+import { HiringPayment, formatRupees } from "@/lib/hiringPayment";
 
 export type TicketMessage = {
+  kind?: "message" | "payment_request" | "payment_cancelled" | "payment_received";
+  amount?: number;
   senderType: "requester" | "admin";
   senderName?: string;
   message: string;
@@ -45,6 +51,14 @@ export type Ticket = {
   priority: "low" | "medium" | "high";
   status: "open" | "answered" | "closed";
   hiringDetails?: TicketHiringDetails;
+  hiringRequestId?: string;
+  // Fee status of the linked hiring request (added by the API).
+  hiringRequest?: {
+    _id: string;
+    requestNumber: string;
+    requestType?: "paid" | "free";
+    payment: HiringPayment;
+  };
   messages: TicketMessage[];
   createdAt?: string;
   updatedAt?: string;
@@ -87,15 +101,27 @@ interface TicketThreadProps {
   // Hidden when this thread is embedded under a hiring-request detail
   // page that already renders the same hiring details above it.
   showHiringDetails?: boolean;
+  // Hiring fee actions (only shown when the ticket is linked to a request).
+  feeBusy?: boolean;
+  defaultFeeAmount?: number;
+  onPayFee?: () => void;
+  onRequestFee?: (amount: number, note: string) => void;
+  onWithdrawFee?: () => void;
 }
 
 export default function TicketThread({
   ticket,
+  viewerRole,
   onReply,
   onStatusChange,
   replying = false,
   onBack,
   showHiringDetails = true,
+  feeBusy = false,
+  defaultFeeAmount = 0,
+  onPayFee,
+  onRequestFee,
+  onWithdrawFee,
 }: TicketThreadProps) {
   const [replyOpen, setReplyOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -107,6 +133,22 @@ export default function TicketThread({
   );
 
   const isClosed = ticket.status === "closed";
+  const isAdmin = viewerRole === "admin";
+  const hasAdminReply = (ticket.messages || []).some((m) => m.senderType === "admin");
+  // Requesters (clinic/doctor/B2B) can only continue the chat once the team
+  // has replied, and never on a closed ticket. Only admin closes/reopens.
+  const canReply = isAdmin || (!isClosed && hasAdminReply);
+  const canChangeStatus = isAdmin && !!onStatusChange;
+  const feePayment = ticket.hiringRequest?.payment;
+  const feeDue = feePayment?.status === "requested";
+  // Only the newest payment request in the chat carries a live Pay button.
+  const lastPaymentRequestIndex = useMemo(() => {
+    const list = ticket.messages || [];
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      if (list[i].kind === "payment_request") return i;
+    }
+    return -1;
+  }, [ticket.messages]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFiles(Array.from(e.target.files || []));
@@ -204,35 +246,62 @@ export default function TicketThread({
               <strong>{formatDate(ticket.updatedAt)}</strong>
             </div>
 
-            <div className={styles.sidebarActions}>
-              <button
-                type="button"
-                className={styles.replyActionBtn}
-                onClick={() => setReplyOpen((prev) => !prev)}
-              >
-                <FiSend /> Reply
-              </button>
-              {onStatusChange && (
-                <button
-                  type="button"
-                  className={styles.closedActionBtn}
-                  onClick={() => onStatusChange(isClosed ? "open" : "closed")}
-                >
-                  <FiXCircle /> {isClosed ? "Reopen" : "Closed"}
-                </button>
-              )}
-            </div>
+            {(canReply || canChangeStatus) && (
+              <div className={styles.sidebarActions}>
+                {canReply && (
+                  <button
+                    type="button"
+                    className={styles.replyActionBtn}
+                    onClick={() => setReplyOpen((prev) => !prev)}
+                  >
+                    <FiSend /> Reply
+                  </button>
+                )}
+                {canChangeStatus && (
+                  <button
+                    type="button"
+                    className={styles.closedActionBtn}
+                    onClick={() => onStatusChange?.(isClosed ? "open" : "closed")}
+                  >
+                    <FiXCircle /> {isClosed ? "Reopen chat" : "Close chat"}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
+
+          {ticket.hiringRequest && (
+            <HiringFeeCard
+              payment={ticket.hiringRequest.payment}
+              requestType={ticket.hiringRequest.requestType}
+              viewerRole={viewerRole}
+              defaultAmount={defaultFeeAmount}
+              busy={feeBusy}
+              onPay={onPayFee}
+              onRequest={onRequestFee}
+              onWithdraw={onWithdrawFee}
+            />
+          )}
         </aside>
 
         {/* ============ MAIN ============ */}
         <div className={styles.main}>
           {isClosed && (
             <div className={styles.closedBanner}>
-              This ticket is closed. You may reply to this ticket to reopen it.
+              {isAdmin
+                ? "This chat is closed. Replying or reopening will make it active again for the requester."
+                : "This chat has been closed by our team. You can raise a new ticket if you need more help."}
             </div>
           )}
 
+          {!isAdmin && !isClosed && !hasAdminReply && (
+            <div className={styles.waitingBanner}>
+              We've received your request. Our team will reply here soon — you'll be able to
+              continue the conversation once they respond.
+            </div>
+          )}
+
+          {canReply && (
           <div className={styles.replyPanel}>
             <button
               type="button"
@@ -265,10 +334,67 @@ export default function TicketThread({
               </form>
             )}
           </div>
+          )}
 
           <div className={styles.messages}>
             {messagesNewestFirst.map((msg, index) => {
               const isRequester = msg.senderType === "requester";
+              const originalIndex = (ticket.messages || []).length - 1 - index;
+              if (msg.kind && msg.kind !== "message") {
+                const isRequest = msg.kind === "payment_request";
+                const isReceived = msg.kind === "payment_received";
+                const showPay =
+                  isRequest &&
+                  !isAdmin &&
+                  feeDue &&
+                  originalIndex === lastPaymentRequestIndex &&
+                  !!onPayFee;
+                return (
+                  <div
+                    key={index}
+                    className={`${styles.paymentMsg} ${
+                      isReceived
+                        ? styles.paymentMsgPaid
+                        : isRequest
+                        ? styles.paymentMsgRequest
+                        : styles.paymentMsgMuted
+                    }`}
+                  >
+                    <span className={styles.paymentMsgIcon}>
+                      {isReceived ? <FiCheckCircle /> : <FiCreditCard />}
+                    </span>
+                    <div className={styles.paymentMsgBody}>
+                      <div className={styles.paymentMsgTop}>
+                        <strong>
+                          {isReceived
+                            ? `Payment received · ${formatRupees(msg.amount || 0)}`
+                            : isRequest
+                            ? `Payment requested · ${formatRupees(msg.amount || 0)}`
+                            : `Payment request withdrawn`}
+                        </strong>
+                        <span className={styles.messageTime}>{formatDate(msg.createdAt)}</span>
+                      </div>
+                      {msg.message && <p>{msg.message}</p>}
+                      {showPay && (
+                        <button
+                          type="button"
+                          className={styles.feePayBtn}
+                          onClick={onPayFee}
+                          disabled={feeBusy}
+                        >
+                          <FiCreditCard />{" "}
+                          {feeBusy ? "Opening payment..." : `Pay ${formatRupees(feePayment?.amount || 0)}`}
+                        </button>
+                      )}
+                      {isRequest && feePayment?.status === "paid" && originalIndex === lastPaymentRequestIndex && (
+                        <span className={styles.paymentMsgDone}>
+                          <FiCheckCircle /> Paid
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <div
                   key={index}

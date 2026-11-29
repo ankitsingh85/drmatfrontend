@@ -42,6 +42,11 @@ interface Treatment {
   isActive?: boolean;
   createdAt?: string;
   clinic?: ClinicRef[];
+  clinicPricing?: {
+    clinic: string | { _id: string };
+    payableAmount?: number;
+    gstPercent?: number;
+  }[];
   treatmentImages?: string[];
   beforeImages?: string[];
   afterImages?: string[];
@@ -52,9 +57,16 @@ interface ServiceCategory {
   name: string;
 }
 
+interface ClinicPricingInput {
+  payableAmount: string;
+  gstPercent: string;
+}
+
 interface TreatmentEditForm {
   treatmentName: string;
   clinicIds: string[];
+  // Per-clinic payable amount + GST %, keyed by clinic id.
+  clinicPricing: Record<string, ClinicPricingInput>;
   serviceCategory: string[];
   description: string;
   shortReelUrl: string;
@@ -75,6 +87,7 @@ interface TreatmentEditForm {
 const emptyEditForm: TreatmentEditForm = {
   treatmentName: "",
   clinicIds: [],
+  clinicPricing: {},
   serviceCategory: [],
   description: "",
   shortReelUrl: "",
@@ -220,6 +233,25 @@ const ListOfTreatment = ({ canEdit = true, canDelete = true }: ListOfTreatmentPr
   const clinicNamesFor = (treatment: Treatment) =>
     (treatment.clinic || []).map((c) => c.clinicName).join(", ") || "-";
 
+  // e.g. "Clinic A: Rs. 5000 (GST 18%); Clinic B: Rs. 4500 (GST 12%)"
+  const clinicPricingFor = (treatment: Treatment) => {
+    const parts = (treatment.clinicPricing || [])
+      .map((entry) => {
+        const clinicId =
+          typeof entry.clinic === "string" ? entry.clinic : entry.clinic?._id;
+        const name =
+          (treatment.clinic || []).find((c) => c._id === clinicId)?.clinicName ||
+          clinics.find((c) => c._id === clinicId)?.clinicName;
+        if (!name) return "";
+        const amount =
+          entry.payableAmount != null ? `Rs. ${entry.payableAmount}` : "-";
+        const gst = entry.gstPercent != null ? ` (GST ${entry.gstPercent}%)` : "";
+        return `${name}: ${amount}${gst}`;
+      })
+      .filter(Boolean);
+    return parts.join("; ") || "-";
+  };
+
   const stripHtmlToText = (value: string | undefined, maxLength = 60) => {
     if (!value) return "-";
     const text = value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -234,6 +266,7 @@ const ListOfTreatment = ({ canEdit = true, canDelete = true }: ListOfTreatmentPr
         "Image",
         "Treatment Name",
         "Clinic",
+        "Clinic Pricing (Payable / GST %)",
         "Category",
         "Gender",
         "Description",
@@ -256,6 +289,7 @@ const ListOfTreatment = ({ canEdit = true, canDelete = true }: ListOfTreatmentPr
         getExportSafeMediaValue(treatment.treatmentImages?.[0]),
         treatment.treatmentName || "",
         clinicNamesFor(treatment),
+        clinicPricingFor(treatment),
         (treatment.serviceCategory || []).join(", "),
         treatment.gender || "",
         stripHtmlToText(treatment.description),
@@ -316,6 +350,7 @@ const ListOfTreatment = ({ canEdit = true, canDelete = true }: ListOfTreatmentPr
           <td>${escapeHtml(getExportSafeMediaValue(treatment.treatmentImages?.[0]))}</td>
           <td>${escapeHtml(treatment.treatmentName || "-")}</td>
           <td>${escapeHtml(clinicNamesFor(treatment))}</td>
+          <td>${escapeHtml(clinicPricingFor(treatment))}</td>
           <td>${escapeHtml(
             (treatment.serviceCategory || []).join(", ") || "-"
           )}</td>
@@ -363,6 +398,7 @@ const ListOfTreatment = ({ canEdit = true, canDelete = true }: ListOfTreatmentPr
                 <th>Image</th>
                 <th>Treatment</th>
                 <th>Clinic</th>
+                <th>Clinic Pricing</th>
                 <th>Category</th>
                 <th>Gender</th>
                 <th>Description</th>
@@ -463,9 +499,21 @@ const ListOfTreatment = ({ canEdit = true, canDelete = true }: ListOfTreatmentPr
 
   const handleEdit = (treatment: Treatment) => {
     setEditingTreatment(treatment);
+    const existingPricing: Record<string, ClinicPricingInput> = {};
+    for (const entry of treatment.clinicPricing || []) {
+      const clinicId =
+        typeof entry.clinic === "string" ? entry.clinic : entry.clinic?._id;
+      if (!clinicId) continue;
+      existingPricing[String(clinicId)] = {
+        payableAmount:
+          entry.payableAmount != null ? String(entry.payableAmount) : "",
+        gstPercent: entry.gstPercent != null ? String(entry.gstPercent) : "",
+      };
+    }
     setEditForm({
       treatmentName: treatment.treatmentName || "",
       clinicIds: (treatment.clinic || []).map((c) => c._id),
+      clinicPricing: existingPricing,
       serviceCategory: treatment.serviceCategory || [],
       description: treatment.description || "",
       shortReelUrl: treatment.shortReelUrl || "",
@@ -522,6 +570,27 @@ const ListOfTreatment = ({ canEdit = true, canDelete = true }: ListOfTreatmentPr
     });
   };
 
+  const handleEditClinicPricingChange = (
+    clinicId: string,
+    field: keyof ClinicPricingInput,
+    value: string
+  ) => {
+    // Allow digits with an optional decimal part (up to 2 places).
+    const cleaned = value.replace(/[^\d.]/g, "");
+    if (cleaned && !/^\d*\.?\d{0,2}$/.test(cleaned)) return;
+    setEditForm((prev) => ({
+      ...prev,
+      clinicPricing: {
+        ...prev.clinicPricing,
+        [clinicId]: {
+          payableAmount: prev.clinicPricing[clinicId]?.payableAmount ?? "",
+          gstPercent: prev.clinicPricing[clinicId]?.gstPercent ?? "",
+          [field]: cleaned,
+        },
+      },
+    }));
+  };
+
   const handleUpdate = async () => {
     if (!editingTreatment) return;
     if (!editForm.treatmentName.trim()) {
@@ -557,6 +626,15 @@ const ListOfTreatment = ({ canEdit = true, canDelete = true }: ListOfTreatmentPr
       setError("Price fields must be valid numbers");
       return;
     }
+    for (const clinicId of editForm.clinicIds) {
+      const gst = editForm.clinicPricing[clinicId]?.gstPercent;
+      if (gst && Number(gst) > 100) {
+        const name =
+          clinics.find((c) => c._id === clinicId)?.clinicName || "a clinic";
+        setError(`GST % for ${name} cannot exceed 100`);
+        return;
+      }
+    }
 
     try {
       setSaving(true);
@@ -565,6 +643,16 @@ const ListOfTreatment = ({ canEdit = true, canDelete = true }: ListOfTreatmentPr
       const formData = new FormData();
       formData.append("treatmentName", editForm.treatmentName.trim());
       formData.append("clinic", JSON.stringify(editForm.clinicIds));
+      formData.append(
+        "clinicPricing",
+        JSON.stringify(
+          editForm.clinicIds.map((clinicId) => ({
+            clinic: clinicId,
+            payableAmount: editForm.clinicPricing[clinicId]?.payableAmount ?? "",
+            gstPercent: editForm.clinicPricing[clinicId]?.gstPercent ?? "",
+          }))
+        )
+      );
       formData.append("serviceCategory", JSON.stringify(editForm.serviceCategory));
       formData.append("description", editForm.description);
       formData.append("shortReelUrl", editForm.shortReelUrl);
@@ -924,6 +1012,63 @@ const ListOfTreatment = ({ canEdit = true, canDelete = true }: ListOfTreatmentPr
                   </div>
                 </div>
               </div>
+
+              {editForm.clinicIds.length > 0 && (
+                <div className={editStyles.fullField}>
+                  <label className={editStyles.label}>Clinic Pricing</label>
+                  <div className={editStyles.clinicPricingList}>
+                    <div
+                      className={`${editStyles.clinicPricingRow} ${editStyles.clinicPricingHeader}`}
+                    >
+                      <span>Clinic</span>
+                      <span>Payable Amount (₹)</span>
+                      <span>GST %</span>
+                    </div>
+                    {editForm.clinicIds.map((clinicId) => {
+                      const clinic = clinics.find((c) => c._id === clinicId);
+                      if (!clinic) return null;
+                      const pricing = editForm.clinicPricing[clinicId];
+                      return (
+                        <div key={clinicId} className={editStyles.clinicPricingRow}>
+                          <span className={editStyles.clinicPricingName}>
+                            {clinic.clinicName}
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="e.g. 5000"
+                            aria-label={`Payable amount for ${clinic.clinicName}`}
+                            className={editStyles.input}
+                            value={pricing?.payableAmount ?? ""}
+                            onChange={(e) =>
+                              handleEditClinicPricingChange(
+                                clinicId,
+                                "payableAmount",
+                                e.target.value
+                              )
+                            }
+                          />
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="e.g. 18"
+                            aria-label={`GST % for ${clinic.clinicName}`}
+                            className={editStyles.input}
+                            value={pricing?.gstPercent ?? ""}
+                            onChange={(e) =>
+                              handleEditClinicPricingChange(
+                                clinicId,
+                                "gstPercent",
+                                e.target.value
+                              )
+                            }
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className={editStyles.field}>
                 <label className={editStyles.label}>Plan Description</label>

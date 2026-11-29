@@ -39,6 +39,7 @@ interface IUserProfile {
   _id?: string;
   email: string;
   name: string;
+  contactNo?: string;
   addresses: Address[];
   profileImage?: string;
 }
@@ -139,6 +140,20 @@ const formatAddressText = (addr: {
     .filter(Boolean);
   return parts.join(", ") || (addr.address || "").trim();
 };
+
+/** Structured address parts passed to the payment page so the order (and
+ * the Shiprocket shipment) gets name/phone/city/state/pincode separately. */
+const shippingQuery = (addr: Partial<Address>) => ({
+  shipName: (addr.fullName || "").trim(),
+  shipPhone: (addr.mobileNo || "").replace(/\D/g, "").slice(-10),
+  shipLine: [addr.houseNo, addr.street, addr.localArea]
+    .map((v) => (v || "").trim())
+    .filter(Boolean)
+    .join(", "),
+  shipCity: (addr.district || "").trim(),
+  shipState: (addr.state || "").trim(),
+  shipPincode: (addr.pincode || "").replace(/\D/g, "").slice(0, 6),
+});
 
 const parseLegacyAddress = (value?: string) => {
   const source = (value || "").trim();
@@ -979,6 +994,7 @@ const AddressPage: React.FC = () => {
                     clinicName: clinic.clinicName,
                     clinicId: clinic._id || Cookies.get("clinicId") || "",
                     flow: "clinic",
+                    ...shippingQuery(selectedClinicAddress),
                   },
                 });
               }}
@@ -1567,6 +1583,7 @@ const AddressPage: React.FC = () => {
                     doctorName: doctorDisplayName,
                     doctorId: doctor.id || doctor._id || Cookies.get("doctorId") || "",
                     flow: "doctor",
+                    ...shippingQuery(selectedDoctorAddress),
                   },
                 });
               }}
@@ -2212,6 +2229,7 @@ const AddressPage: React.FC = () => {
           clinicName: clinic.clinicName,
           clinicId: clinic._id || Cookies.get("clinicId") || "",
           flow: "clinic",
+          ...shippingQuery(clinicPaymentAddress),
         },
       });
       return;
@@ -2233,6 +2251,13 @@ const AddressPage: React.FC = () => {
         type: selectedAddress.type,
         address: formatAddressText(selectedAddress),
         flow: isTreatmentCheckout ? "treatment" : "cart",
+        ...shippingQuery({
+          ...selectedAddress,
+          // Fall back to the account's own name/phone when the saved
+          // address doesn't carry them.
+          fullName: selectedAddress.fullName || user.name,
+          mobileNo: selectedAddress.mobileNo || user.contactNo,
+        }),
       },
     });
   };

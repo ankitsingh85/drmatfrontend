@@ -227,6 +227,51 @@
   margin: 0;
 }
 
+/* ===== PER-CLINIC PRICING ===== */
+.clinicPricingList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1.5px solid #e7ebf1;
+  background: #fbfdff;
+}
+
+.clinicPricingRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.clinicPricingHeader {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #64748b;
+}
+
+.clinicPricingName {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e293b;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .clinicPricingRow {
+    grid-template-columns: 1fr 1fr;
+  }
+  .clinicPricingName {
+    grid-column: 1 / -1;
+  }
+  .clinicPricingHeader {
+    display: none;
+  }
+}
+
 .mediaHint {
   font-size: 12px;
   color: #64748b;

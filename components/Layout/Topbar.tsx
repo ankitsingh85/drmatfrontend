@@ -19,6 +19,7 @@ import {
   import Cookies from "js-cookie";
   import { API_URL } from "@/config/api";
   import { reverseGeocodeWithGoogle } from "@/lib/geocode";
+  import { onUserLocationChange, saveUserLocation } from "@/lib/userLocation";
   import LocationPickerModal from "@/components/modal/LocationPickerModal";
 
   interface TopbarProps {
@@ -126,10 +127,19 @@ useEffect(() => {
 
   const applyLocation = (summary: string, latitude: number, longitude: number) => {
     setLocation(summary);
-    Cookies.set("location", summary, { expires: 7 });
-    Cookies.set("latitude", latitude.toString(), { expires: 7 });
-    Cookies.set("longitude", longitude.toString(), { expires: 7 });
+    // Saves cookies + notifies location-aware pages (e.g. Find Clinics).
+    saveUserLocation({ summary, latitude, longitude });
   };
+
+  // Keep the label in sync when another component (e.g. a GPS prompt in a
+  // clinic picker) changes the location.
+  useEffect(
+    () =>
+      onUserLocationChange((next) => {
+        setLocation(next.summary || "Current location");
+      }),
+    []
+  );
 
   const fetchLocation = (silent = false) => {
     if (!navigator.geolocation) {
@@ -144,7 +154,9 @@ useEffect(() => {
           applyLocation(summary, latitude, longitude);
         } catch (err) {
           console.error(err);
-          setLocation("Location unavailable");
+          // The address lookup failed, but the coordinates are still good —
+          // save them so clinics are still filtered by this location.
+          applyLocation("Current location", latitude, longitude);
         }
       },
       () => {

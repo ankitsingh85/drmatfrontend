@@ -22,6 +22,7 @@ import {
   FiPhone,
   FiGift,
   FiActivity,
+  FiBriefcase,
   FiClipboard,
 } from "react-icons/fi";
 
@@ -39,6 +40,7 @@ import ClinicOrderHistory from "@/components/ClinicAdmin/ClinicOrderHistory";
 import ClinicTreatmentBookings from "@/components/ClinicAdmin/ClinicTreatmentBookings";
 import ClinicTreatmentSettlements from "@/components/ClinicAdmin/ClinicTreatmentSettlements";
 import SubscriptionPlan from "@/components/ClinicAdmin/SubscriptionPlan";
+import ClinicHiringHistory from "@/components/ClinicAdmin/ClinicHiringHistory";
 import ClinicServicesTab from "@/components/ClinicAdmin/ClinicServicesTab";
 import HelpCenter from "@/components/UserPanel/HelpCenter";
 
@@ -76,7 +78,8 @@ type SectionId =
   | "purchased"
   | "help"
   | "rating"
-  | "plan";
+  | "plan"
+  | "hiring";
 
 const resolveMediaUrl = (value?: string) => {
   if (!value) return "";
@@ -350,6 +353,7 @@ export default function ClinicDashboard() {
           icon: FiTrendingUp,
         },
         { id: "plan" as const, label: "Subscription Plan", icon: FiCreditCard },
+        { id: "hiring" as const, label: "Hiring & Payments", icon: FiBriefcase },
         { id: "services" as const, label: "Services", icon: FiClipboard },
         // { id: "doctors" as const, label: "Doctors", icon: FiUsers },
         // { id: "purchased" as const, label: "Purchased Services", icon: FiClipboard },
@@ -644,6 +648,7 @@ export default function ClinicDashboard() {
     help: "Help Center",
     rating: "Rating",
     plan: "Subscription Plan",
+    hiring: "Hiring & Payments",
   }[activeSection];
 
   const renderContent = () => {
@@ -687,6 +692,14 @@ export default function ClinicDashboard() {
       return (
         <div className={styles.sectionShell}>
           <SubscriptionPlan clinicId={clinicId} />
+        </div>
+      );
+    }
+
+    if (activeSection === "hiring") {
+      return (
+        <div className={styles.sectionShell}>
+          <ClinicHiringHistory />
         </div>
       );
     }
