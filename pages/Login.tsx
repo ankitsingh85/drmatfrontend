@@ -30,6 +30,7 @@ export default function Login() {
       path: "/",
       sameSite: "lax" as const,
       secure: typeof window !== "undefined" && window.location.protocol === "https:",
+      expires: 30, // stay signed in for 30 days (until the token expires)
     };
 
     Cookies.remove("clinicId");

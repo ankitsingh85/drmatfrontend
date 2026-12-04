@@ -1,7 +1,8 @@
 "use client";
 
+import Cookies from "js-cookie";
 import React, { useEffect, useMemo, useState } from "react";
-import { FiPause, FiPlay, FiRotateCcw, FiXCircle, FiDownload, FiFileText } from "react-icons/fi";
+import { FiPause, FiPlay, FiRotateCcw, FiXCircle, FiDownload, FiFileText, FiZap, FiCalendar } from "react-icons/fi";
 import styles from "@/styles/Dashboard/clinicSubscriptions.module.css";
 import { API_URL } from "@/config/api";
 import { useToast } from "@/context/ToastContext";
@@ -55,6 +56,69 @@ const ListOfClinicSubscriptions: React.FC<ListOfClinicSubscriptionsProps> = ({ c
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [updatingId, setUpdatingId] = useState("");
+  // Activate (grant a plan) / Extend dialog.
+  const [planDialog, setPlanDialog] = useState<
+    | {
+        mode: "grant";
+        row: ClinicSubscriptionRow;
+        cycle: "monthly" | "quarterly" | "yearly";
+        amount: string;
+        note: string;
+      }
+    | { mode: "extend"; row: ClinicSubscriptionRow; months: number }
+    | null
+  >(null);
+
+  const adminJsonHeaders = (): Record<string, string> => {
+    const token = Cookies.get("token");
+    return token
+      ? { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
+      : { "Content-Type": "application/json" };
+  };
+
+  const submitPlanDialog = async () => {
+    if (!planDialog) return;
+    const { row } = planDialog;
+    if (planDialog.mode === "grant" && planDialog.amount.trim() !== "") {
+      const value = Number(planDialog.amount);
+      if (!Number.isFinite(value) || value < 0) {
+        toast.error("Enter an amount of 0 or more, or leave it blank");
+        return;
+      }
+    }
+    setUpdatingId(row.clinicId);
+    try {
+      const res =
+        planDialog.mode === "grant"
+          ? await fetch(`${API_URL}/clinic-subscriptions/admin/grant/${row.clinicId}`, {
+              method: "POST",
+              headers: adminJsonHeaders(),
+              body: JSON.stringify({
+                billingCycle: planDialog.cycle,
+                amount: planDialog.amount.trim() === "" ? undefined : Number(planDialog.amount),
+                note: planDialog.note,
+              }),
+            })
+          : await fetch(`${API_URL}/clinic-subscriptions/admin/extend/${row.subscription!._id}`, {
+              method: "PUT",
+              headers: adminJsonHeaders(),
+              body: JSON.stringify({ months: planDialog.months }),
+            });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Something went wrong");
+      toast.success(
+        planDialog.mode === "grant"
+          ? `Plan activated for ${row.clinicName}`
+          : `Plan extended to ${formatDate(data.endDate)}`
+      );
+      setPlanDialog(null);
+      await fetchRows();
+    } catch (err: any) {
+      toast.error(err.message || "Something went wrong");
+    } finally {
+      setUpdatingId("");
+    }
+  };
 
   const fetchRows = async () => {
     try {
@@ -422,7 +486,7 @@ const ListOfClinicSubscriptions: React.FC<ListOfClinicSubscriptionsProps> = ({ c
                 <th>Lead Access</th>
                 <th>WhatsApp Button</th>
                 <th>Call Button</th>
-                <th>Actions</th>
+                <th className={styles.frozenRight}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -465,13 +529,23 @@ const ListOfClinicSubscriptions: React.FC<ListOfClinicSubscriptionsProps> = ({ c
                     <td>{renderOverrideSelect(row, "leadAccessOverride")}</td>
                     <td>{renderOverrideSelect(row, "whatsappOverride")}</td>
                     <td>{renderOverrideSelect(row, "callButtonOverride")}</td>
-                    <td>
-                      {!canEdit || !row.subscription ? (
-                        <span className={styles.noActions}>-</span>
+                    <td className={styles.frozenRight}>
+                      {!canEdit ? (
+                        <span className={styles.noActions} title="You don't have permission to change plans">
+                          View only
+                        </span>
                       ) : (
                         <div className={styles.actions}>
-                          {status === "active" && (
+                          {status === "active" && statusLabel !== "Expired" && (
                             <>
+                              <button
+                                type="button"
+                                className={`${styles.actionBtn} ${styles.extendBtn}`}
+                                onClick={() => setPlanDialog({ mode: "extend", row, months: 1 })}
+                                disabled={isBusy}
+                              >
+                                <FiCalendar /> Extend
+                              </button>
                               <button
                                 type="button"
                                 className={`${styles.actionBtn} ${styles.pauseBtn}`}
@@ -491,14 +565,24 @@ const ListOfClinicSubscriptions: React.FC<ListOfClinicSubscriptionsProps> = ({ c
                             </>
                           )}
                           {status === "paused" && (
-                            <button
-                              type="button"
-                              className={`${styles.actionBtn} ${styles.resumeBtn}`}
-                              onClick={() => handleResumeSubscription(row)}
-                              disabled={isBusy}
-                            >
-                              <FiPlay /> Resume
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                className={`${styles.actionBtn} ${styles.resumeBtn}`}
+                                onClick={() => handleResumeSubscription(row)}
+                                disabled={isBusy}
+                              >
+                                <FiPlay /> Resume
+                              </button>
+                              <button
+                                type="button"
+                                className={`${styles.actionBtn} ${styles.deleteBtn}`}
+                                onClick={() => handleCancelSubscription(row)}
+                                disabled={isBusy}
+                              >
+                                <FiXCircle /> Cancel
+                              </button>
+                            </>
                           )}
                           {status === "cancelled" && statusLabel === "Cancelled" && (
                             <button
@@ -510,7 +594,18 @@ const ListOfClinicSubscriptions: React.FC<ListOfClinicSubscriptionsProps> = ({ c
                               <FiRotateCcw /> Reactivate
                             </button>
                           )}
-                          {statusLabel === "Expired" && <span className={styles.noActions}>-</span>}
+                          {(!row.subscription || statusLabel === "Expired" || status === "cancelled") && (
+                            <button
+                              type="button"
+                              className={`${styles.actionBtn} ${styles.activateBtn}`}
+                              onClick={() =>
+                                setPlanDialog({ mode: "grant", row, cycle: "monthly", amount: "", note: "" })
+                              }
+                              disabled={isBusy}
+                            >
+                              <FiZap /> {statusLabel === "Expired" ? "Renew" : "Activate"}
+                            </button>
+                          )}
                         </div>
                       )}
                     </td>
@@ -519,6 +614,108 @@ const ListOfClinicSubscriptions: React.FC<ListOfClinicSubscriptionsProps> = ({ c
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {planDialog && (
+        <div className={styles.dialogBackdrop} onClick={() => setPlanDialog(null)}>
+          <div
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>
+              {planDialog.mode === "grant"
+                ? `${planDialog.row.subscription ? "Renew" : "Activate"} plan`
+                : "Extend plan"}
+            </h3>
+            <p className={styles.dialogSub}>{planDialog.row.clinicName}</p>
+
+            {planDialog.mode === "grant" ? (
+              <>
+                <label className={styles.dialogField}>
+                  <span>Plan length</span>
+                  <select
+                    value={planDialog.cycle}
+                    onChange={(e) =>
+                      setPlanDialog({ ...planDialog, cycle: e.target.value as "monthly" | "quarterly" | "yearly" })
+                    }
+                  >
+                    <option value="monthly">1 month (monthly)</option>
+                    <option value="quarterly">3 months (quarterly)</option>
+                    <option value="yearly">12 months (yearly)</option>
+                  </select>
+                </label>
+                <label className={styles.dialogField}>
+                  <span>Amount received (optional)</span>
+                  <div className={styles.dialogMoney}>
+                    <span>₹</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="1"
+                      inputMode="decimal"
+                      value={planDialog.amount}
+                      onChange={(e) => setPlanDialog({ ...planDialog, amount: e.target.value })}
+                      placeholder="0 — leave blank for a free plan"
+                    />
+                  </div>
+                </label>
+                <label className={styles.dialogField}>
+                  <span>Note (optional)</span>
+                  <input
+                    value={planDialog.note}
+                    onChange={(e) => setPlanDialog({ ...planDialog, note: e.target.value })}
+                    placeholder="e.g. Paid offline / trial / partner clinic"
+                  />
+                </label>
+                <p className={styles.dialogHint}>
+                  Starts today with all plan features. No online payment is taken.{" "}
+                  {Number(planDialog.amount) > 0
+                    ? `₹${Number(planDialog.amount).toLocaleString("en-IN")} will be recorded as an offline payment in Transactions.`
+                    : "With no amount, it is a free plan and is not counted in Transactions."}
+                </p>
+              </>
+            ) : (
+              <>
+                <label className={styles.dialogField}>
+                  <span>Extend by</span>
+                  <select
+                    value={planDialog.months}
+                    onChange={(e) => setPlanDialog({ ...planDialog, months: Number(e.target.value) })}
+                  >
+                    {[1, 2, 3, 6, 12].map((m) => (
+                      <option key={m} value={m}>
+                        {m} month{m > 1 ? "s" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className={styles.dialogHint}>
+                  Current expiry: {formatDate(planDialog.row.subscription?.endDate)}
+                </p>
+              </>
+            )}
+
+            <div className={styles.dialogActions}>
+              <button type="button" className={styles.dialogCancel} onClick={() => setPlanDialog(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={styles.dialogConfirm}
+                onClick={submitPlanDialog}
+                disabled={updatingId === planDialog.row.clinicId}
+              >
+                {updatingId === planDialog.row.clinicId
+                  ? "Saving..."
+                  : planDialog.mode === "grant"
+                  ? "Activate plan"
+                  : "Extend plan"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

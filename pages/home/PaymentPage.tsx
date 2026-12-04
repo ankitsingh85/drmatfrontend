@@ -175,6 +175,60 @@ const PaymentPage: React.FC = () => {
   const discountAmount = appliedCoupon?.discount || 0;
   const grandTotal = Math.max(0, subtotal - discountAmount);
 
+  // GST included in the payable amount (prices are GST-inclusive), worked
+  // out on the server from each item's own GST %.
+  const gstItemsKey = activeItems
+    .map((item) => `${item.id}|${item.price}|${item.quantity}|${item.clinicId || ""}`)
+    .join(",");
+  const [gstSplit, setGstSplit] = useState<{
+    taxableAmount: number;
+    gstAmount: number;
+    gstBreakdown: { rate: number; taxable: number; gst: number }[];
+  } | null>(null);
+  useEffect(() => {
+    if (activeItems.length === 0) {
+      setGstSplit(null);
+      return;
+    }
+    const controller = new AbortController();
+    fetch(`${API_URL}/orders/gst-preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        totalAmount: grandTotal,
+        products: activeItems.map((item) => ({
+          id: item.id,
+          price: item.price,
+          quantity: item.quantity,
+          itemType: item.itemType,
+          clinicId: item.clinicId,
+        })),
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setGstSplit(data && typeof data.taxableAmount === "number" ? data : null))
+      .catch(() => {});
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gstItemsKey, grandTotal]);
+  // Optional GSTIN for a GST invoice — remembered on this device.
+  const GST_STORAGE_KEY = "checkoutGstNumber";
+  const [gstNumber, setGstNumber] = useState("");
+  const [gstNumberError, setGstNumberError] = useState("");
+  useEffect(() => {
+    try {
+      setGstNumber(localStorage.getItem(GST_STORAGE_KEY) || "");
+    } catch {}
+  }, []);
+  const gstOnFileNote =
+    currentRole === "clinic" || currentRole === "b2buser"
+      ? "Leave blank to use the GST number on your account."
+      : "Add it if you need a GST invoice.";
+
+  const formatInr = (n: number) =>
+    Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
   // The applied coupon stops making sense once the cart or checkout type
   // it was validated against changes (e.g. the user goes back and edits
   // the cart) — clear it rather than silently keep charging a stale
@@ -371,6 +425,16 @@ const PaymentPage: React.FC = () => {
       return;
     }
 
+    const cleanGst = gstNumber.replace(/\s+/g, "").toUpperCase();
+    if (cleanGst && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cleanGst)) {
+      setGstNumberError("Enter a valid 15-character GST number, or leave it blank.");
+      return;
+    }
+    try {
+      if (cleanGst) localStorage.setItem(GST_STORAGE_KEY, cleanGst);
+      else localStorage.removeItem(GST_STORAGE_KEY);
+    } catch {}
+
     try {
       setLoading(true);
       setPaymentError("");
@@ -393,9 +457,12 @@ const PaymentPage: React.FC = () => {
         clinicName: clinicName || Cookies.get("clinicName") || "",
         doctorName: doctorName || Cookies.get("username") || "",
       });
-      const couponOptions = appliedCoupon
-        ? { couponCode: appliedCoupon.code, discountAmount: appliedCoupon.discount }
-        : {};
+      const couponOptions = {
+        ...(appliedCoupon
+          ? { couponCode: appliedCoupon.code, discountAmount: appliedCoupon.discount }
+          : {}),
+        buyerGstNumber: cleanGst || undefined,
+      };
 
       // Structured address parts from the address page — only meaningful
       // when something is actually being delivered.
@@ -1092,6 +1159,39 @@ const PaymentPage: React.FC = () => {
             )}
           </div>
 
+          <div style={{ margin: "0 0 16px" }}>
+            <label
+              htmlFor="checkout-gst-number"
+              style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#334155", marginBottom: 6 }}
+            >
+              GST number <span style={{ fontWeight: 500, color: "#64748b" }}>(optional)</span>
+            </label>
+            <input
+              id="checkout-gst-number"
+              type="text"
+              value={gstNumber}
+              maxLength={15}
+              autoComplete="off"
+              onChange={(e) => {
+                setGstNumber(e.target.value.toUpperCase().replace(/\s+/g, ""));
+                setGstNumberError("");
+              }}
+              placeholder="e.g. 27ABCDE1234F1Z5"
+              style={{
+                width: "100%",
+                padding: "10px 14px",
+                borderRadius: 10,
+                border: `1px solid ${gstNumberError ? "#f87171" : "#d1d5db"}`,
+                fontSize: 14,
+                letterSpacing: 0.5,
+                boxSizing: "border-box",
+              }}
+            />
+            <p style={{ margin: "6px 0 0", fontSize: 12, color: gstNumberError ? "#991b1b" : "#64748b" }}>
+              {gstNumberError || gstOnFileNote}
+            </p>
+          </div>
+
           <div className={styles.breakdown}>
             <div className={styles.totalRow}>
               <span>Subtotal</span>
@@ -1103,8 +1203,31 @@ const PaymentPage: React.FC = () => {
                 <strong style={{ color: "#166534" }}>−₹{discountAmount}</strong>
               </div>
             )}
+            {gstSplit && gstSplit.gstAmount > 0 && (
+              <>
+                <div className={styles.totalRow}>
+                  <span>Price before GST</span>
+                  <strong>₹{formatInr(gstSplit.taxableAmount)}</strong>
+                </div>
+                {gstSplit.gstBreakdown
+                  .filter((g) => g.gst > 0)
+                  .map((g) => (
+                    <div key={g.rate} className={styles.totalRow}>
+                      <span>GST ({g.rate}%)</span>
+                      <strong>₹{formatInr(g.gst)}</strong>
+                    </div>
+                  ))}
+              </>
+            )}
             <div className={styles.grandTotal}>
-              <span>Payable amount</span>
+              <span>
+                Payable amount
+                {gstSplit && gstSplit.gstAmount > 0 && (
+                  <small style={{ display: "block", fontSize: 11, fontWeight: 500, opacity: 0.75 }}>
+                    Inclusive of all taxes
+                  </small>
+                )}
+              </span>
               <strong>₹{grandTotal}</strong>
             </div>
           </div>

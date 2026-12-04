@@ -323,3 +323,163 @@ thead .frozenCell {
     font-size: 12px;
   }
 }
+
+/* ===== Actions column pinned to the right ===== */
+.frozenRight {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  min-width: 190px;
+  background: #ffffff;
+  box-shadow: -2px 0 6px rgba(15, 23, 42, 0.08);
+}
+
+.table tbody tr:nth-child(even) .frozenRight {
+  background: #f8fafc;
+}
+
+.table tbody tr:hover .frozenRight {
+  background: #eef4fb;
+}
+
+thead .frozenRight {
+  z-index: 6;
+  background: linear-gradient(135deg, #0a4b83 0%, #1264a3 100%);
+}
+
+.extendBtn {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.extendBtn:not(:disabled):hover {
+  background: #bae6fd;
+  box-shadow: 0 4px 12px rgba(3, 105, 161, 0.2);
+}
+
+.activateBtn {
+  background: linear-gradient(135deg, #0a4b83 0%, #1264a3 100%);
+  color: #ffffff;
+}
+
+.activateBtn:not(:disabled):hover {
+  box-shadow: 0 4px 12px rgba(10, 75, 131, 0.3);
+}
+
+/* ===== Activate / Extend dialog ===== */
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.dialog {
+  width: 100%;
+  max-width: 420px;
+  padding: 22px;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 30px 80px rgba(15, 23, 42, 0.25);
+  color: #0f172a;
+}
+
+.dialog h3 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.dialogSub {
+  margin: 4px 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0a4b83;
+}
+
+.dialogField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.dialogField select,
+.dialogField input {
+  padding: 10px 12px;
+  border: 1.5px solid #d6e2ee;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 500;
+  font-size: 14px;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.dialogHint {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialogCancel,
+.dialogConfirm {
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dialogCancel {
+  border: 1.5px solid #d6e2ee;
+  background: #ffffff;
+  color: #334155;
+}
+
+.dialogConfirm {
+  border: none;
+  background: linear-gradient(135deg, #0a4b83 0%, #1264a3 100%);
+  color: #ffffff;
+}
+
+.dialogConfirm:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dialogMoney {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1.5px solid #d6e2ee;
+  border-radius: 10px;
+  background: #ffffff;
+  font-weight: 800;
+  color: #0a4b83;
+}
+
+.dialogMoney:focus-within {
+  border-color: #1264a3;
+}
+
+.dialogField .dialogMoney input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  padding: 10px 0;
+}

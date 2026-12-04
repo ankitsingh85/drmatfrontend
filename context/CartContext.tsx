@@ -485,15 +485,9 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   }, [currentRole, cartStorageKey, wishlistStorageKey]);
 
   const addToCart = (product: Omit<CartItem, "quantity">, quantity = 1) => {
-    if (
-      currentRole !== "clinic" &&
-      currentRole !== "doctor" &&
-      currentRole !== "user" &&
-      currentRole !== "b2buser" &&
-      currentRole !== "guest"
-    ) {
-      return;
-    }
+    // Any other role in the cookies (e.g. an admin signed in on this
+    // browser) is treated like a guest cart instead of silently ignoring the
+    // click — that made Add to cart look randomly broken.
 
     cartTouchedRef.current = true;
 

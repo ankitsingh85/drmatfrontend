@@ -1,7 +1,7 @@
 "use client";
 
 import { API_URL } from "@/config/api";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -18,6 +18,26 @@ import {
   FiCheckCircle,
 } from "react-icons/fi";
 import styles from "@/styles/adminlogin.module.css";
+
+const ADMIN_PANEL_EXCLUDED_ROLES = ["user", "doctor", "clinic", "b2buser"];
+
+// Where a signed-in admin's dashboard is, or null when there is no valid
+// (unexpired) admin session in the cookies.
+const readAdminSession = (): { name: string; destination: string } | null => {
+  const token = Cookies.get("token");
+  const role = (Cookies.get("role") || "").toLowerCase();
+  if (!token || !role || ADMIN_PANEL_EXCLUDED_ROLES.includes(role)) return null;
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (payload?.exp && payload.exp * 1000 < Date.now()) return null;
+  } catch {
+    return null;
+  }
+  return {
+    name: Cookies.get("adminName") || "Admin",
+    destination: role === "superadmin" ? "/Dashboard" : "/adminDashboard",
+  };
+};
 
 export default function AdminLogin() {
   const router = useRouter();
@@ -42,6 +62,29 @@ const [forgotStep, setForgotStep] = useState<"email" | "reset">("email");
   const [success, setSuccess] = useState("");
 
   const [showPassword, setShowPassword] = useState(false);
+
+  // Already signed in (e.g. came back here with the browser Back button).
+  const [session, setSession] = useState<{ name: string; destination: string } | null>(null);
+  useEffect(() => {
+    const sync = () => {
+      setSession(readAdminSession());
+      // A page restored from the back/forward cache keeps its old state —
+      // e.g. a "Signing in..." button. Reset it.
+      setLoading(false);
+    };
+    sync();
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) sync();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  const handleSignOut = () => {
+    ["token", "role", "adminName"].forEach((name) => Cookies.remove(name, { path: "/" }));
+    setSession(null);
+    setFormData({ email: "", password: "" });
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({
@@ -121,16 +164,18 @@ const [forgotStep, setForgotStep] = useState<"email" | "reset">("email");
         },
       );
 
-      if (data.role.toLowerCase() === "superadmin") {
-        router.replace("/Dashboard");
-      } else {
-        router.replace("/adminDashboard");
-      }
+      // A full page load (not a client-side route change): Next 13's
+      // client router can reuse a cached middleware redirect from before
+      // the cookie existed and bounce back to this page. assign() also
+      // keeps this page in history, so Back from the dashboard lands here.
+      window.location.assign(
+        data.role.toLowerCase() === "superadmin" ? "/Dashboard" : "/adminDashboard"
+      );
+      return; // keep the button in its loading state while the page changes
     } catch (err: any) {
       setError(err.message || "Something went wrong");
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   /* ================= FORGOT PASSWORD ================= */
@@ -286,6 +331,44 @@ const [forgotStep, setForgotStep] = useState<"email" | "reset">("email");
               </div>
             )}
 
+            {session && !forgotMode ? (
+              <>
+                <div className={styles.iconBadge}>
+                  <FiCheckCircle />
+                </div>
+                <h2 className={styles.title}>You&apos;re signed in</h2>
+                <p className={styles.subtitle}>
+                  Signed in as <strong>{session.name}</strong>. Continue to your dashboard, or sign out
+                  to log in with a different account.
+                </p>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={() => window.location.assign(session.destination)}
+                >
+                  Go to dashboard
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  style={{
+                    marginTop: 12,
+                    width: "100%",
+                    padding: "12px 16px",
+                    borderRadius: 12,
+                    border: "1.5px solid #d6e2ee",
+                    background: "#ffffff",
+                    color: "#334155",
+                    fontWeight: 700,
+                    fontSize: 15,
+                    cursor: "pointer",
+                  }}
+                >
+                  Sign out
+                </button>
+              </>
+            ) : (
+            <>
             <h2 className={styles.title}>
               {forgotMode ? "Forgot Password" : "Login as Admin"}
             </h2>
@@ -454,6 +537,8 @@ const [forgotStep, setForgotStep] = useState<"email" | "reset">("email");
                 <FiCheckCircle className={styles.alertIcon} />
                 <span>{success}</span>
               </p>
+            )}
+            </>
             )}
           </div>
         </div>

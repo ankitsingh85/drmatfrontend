@@ -86,6 +86,8 @@ export const OrderProvider: React.FC<{ children: ReactNode }> = ({
       b2bUserId?: string;
       couponCode?: string;
       discountAmount?: number;
+      // Optional GSTIN for a GST invoice; blank = none.
+      buyerGstNumber?: string;
     }
   ) => {
     const role = Cookies.get("role")?.toLowerCase();
@@ -189,6 +191,7 @@ export const OrderProvider: React.FC<{ children: ReactNode }> = ({
               totalAmount: amount,
               couponCode: includeCoupon ? options?.couponCode : undefined,
               discountAmount: includeCoupon ? options?.discountAmount : undefined,
+              buyerGstNumber: options?.buyerGstNumber || undefined,
               address,
               orderType: type,
             }
@@ -201,6 +204,7 @@ export const OrderProvider: React.FC<{ children: ReactNode }> = ({
               totalAmount: amount,
               couponCode: includeCoupon ? options?.couponCode : undefined,
               discountAmount: includeCoupon ? options?.discountAmount : undefined,
+              buyerGstNumber: options?.buyerGstNumber || undefined,
               address,
               orderType: type,
             };

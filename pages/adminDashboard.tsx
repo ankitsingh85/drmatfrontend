@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentType } from "re
 import { createPortal } from "react-dom";
 import { jwtDecode } from "jwt-decode";
 import Cookies from "js-cookie";
+import { useBackToAdminLogin } from "@/lib/useBackToAdminLogin";
 import { useRouter } from "next/navigation";
 
 import CreateAdmin from "@/components/AdminPanel/CreateAdmin";
@@ -152,6 +153,8 @@ export default function AdminDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  // Back button → admin login page, never the public site.
+  useBackToAdminLogin(!checkingAuth);
   const [othersOpen, setOthersOpen] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState("");

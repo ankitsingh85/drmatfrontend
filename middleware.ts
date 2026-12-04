@@ -22,14 +22,10 @@ export function middleware(req: NextRequest) {
   }
 
   if (token) {
-    if (lowerPath.startsWith("/adminlogin")) {
-      if (role === "superadmin") {
-        return NextResponse.redirect(new URL("/Dashboard", req.url));
-      }
-      if (role && !NON_ADMIN_PANEL_ROLES.includes(role)) {
-        return NextResponse.redirect(new URL("/adminDashboard", req.url));
-      }
-    }
+    // /adminlogin is NOT redirected for a signed-in admin: the page itself
+    // shows "You're signed in — Go to dashboard / Sign out". Redirecting
+    // here made the browser Back button from the dashboard bounce straight
+    // back (or skip the login page entirely).
 
     if (lowerPath.startsWith("/dashboard") && role !== "superadmin") {
       return NextResponse.redirect(new URL("/adminlogin", req.url));
