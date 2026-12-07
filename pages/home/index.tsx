@@ -16,6 +16,7 @@ import ProductCard from "@/components/Layout/ProductCard";
 import ClinicCategories from "@/components/homePage/categories";
 import OfferCard from "@/components/homePage/offerCard";
 import FeaturedSection from "@/components/Layout/FeaturedSection";
+import B2BBanner from "@/components/Layout/B2BBanner";
 import ProductOffer from "./ProductOffer";
 // import Offer3 from "./ClinicOffer";
 import TreatmentOffer from "./TreatmentOffer";
@@ -30,6 +31,7 @@ import FullPageLoader from "@/components/common/FullPageLoader";
 import ClinicOffer from "./ClinicOffer";
 import RecommendedClinicsSection from "@/components/homePage/RecommendedClinicsSection";
 import B2BProductCategories from "@/components/homePage/B2BProductCategories";
+import B2BOffers from "@/components/homePage/B2BOffers";
 import WorkshopTrainingCategories from "@/components/homePage/WorkshopTrainingCategories";
 import CourseTypeCategories from "@/components/homePage/CourseTypeCategories";
 import ClinicHiringPortal from "./ClinicHiringPortal";
@@ -44,11 +46,8 @@ const defaultFeaturedSlides = [
   { url: "/card-3.png", heading: "Take Free Hair & Skin Test", link: "/#" },
 ];
 
-const defaultB2BFeaturedSlides = [
-  { url: "/card-1.png", heading: "Grow Your Clinic With Us", link: "/home/B2bProductsList" },
-  { url: "/card-2.png", heading: "Partner With Top Doctors", link: "/#" },
-  { url: "/card-3.png", heading: "Explore B2B Workshops", link: "/#" },
-];
+// No built-in fallback: the full-width banner only shows once admin uploads one.
+const defaultB2BFeaturedSlides: { url: string; heading: string; link: string }[] = [];
 
 const Index = () => {
   const router = useRouter();
@@ -227,11 +226,12 @@ const Index = () => {
       <>
         <Topbar />
         <div style={{ position: "relative" }}>
-          <FeaturedSection slides={b2bFeaturedSlides} loading={!appReady} />
+          <B2BBanner banner={b2bFeaturedSlides[0] || null} loading={!appReady} />
         </div>
         <div style={{ backgroundColor: "#ffffff" }}>
           <div style={{ padding: "30px 60px" }}>
                       <B2BProductCategories/>
+            <B2BOffers />
 
 
             <WorkshopTrainingCategories/>

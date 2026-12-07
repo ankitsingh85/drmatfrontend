@@ -2019,6 +2019,9 @@ const AddressPage: React.FC = () => {
       }
 
       const updatedClinic = await res.json();
+      if (updatedClinic?.pendingApproval) {
+        toast.success("Your changes were sent to the admin for approval.");
+      }
       const persistedAddresses = Array.isArray(updatedClinic.addresses)
         ? mergeAddresses([], updatedClinic.addresses.map(normalizeAddress))
         : payloadAddresses;

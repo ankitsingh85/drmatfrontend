@@ -32,6 +32,7 @@ import { API_URL } from "@/config/api";
 import Topbar from "@/components/Layout/Topbar";
 import Footer from "@/components/Layout/Footer";
 import B2BOrderHistory from "@/components/B2BAdmin/B2BOrderHistory";
+import HelpCenter from "@/components/UserPanel/HelpCenter";
 import { useToast } from "@/context/ToastContext";
 import { useConfirm } from "@/context/ConfirmContext";
 
@@ -737,6 +738,14 @@ export default function B2BUserDashboard() {
       return (
         <div className={dashboardStyles.sectionShell}>
           <B2BOrderHistory b2bUserId={b2bUserId} />
+        </div>
+      );
+    }
+
+    if (activeSection === "help") {
+      return (
+        <div className={dashboardStyles.sectionShell}>
+          <HelpCenter />
         </div>
       );
     }

@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 
 import { API_URL } from "@/config/api";
 import React, { useEffect, useMemo, useState } from "react";
+import Cookies from "js-cookie";
 import dynamicImport from "next/dynamic";
 import styles from "@/styles/Dashboard/listofclinic.module.css";
 import editStyles from "@/styles/Dashboard/editclinic.module.css";
@@ -112,6 +113,21 @@ type Clinic = {
   rejectionReason?: string;
   approvedAt?: string;
 
+  // Profile edits submitted by the clinic, waiting for admin approval.
+  pendingUpdate?: {
+    data?: Record<string, any>;
+    fields?: string[];
+    requestedAt?: string;
+    status?: "pending" | "rejected";
+    rejectionReason?: string;
+  } | null;
+  updateReview?: {
+    status?: "approved" | "rejected";
+    at?: string;
+    reason?: string;
+    fields?: string[];
+  } | null;
+
   latitude?: number;
   longitude?: number;
   gstNumber?: string;
@@ -193,6 +209,8 @@ function ListOfClinic({ canEdit = true, canDelete = true }: ListOfClinicProps) {
   const [search, setSearch] = useState("");
   const [filterCategory, setFilterCategory] = useState("all");
   const [filterApproval, setFilterApproval] = useState("all");
+  // Profile-change requests: all | pending | approved | rejected | none
+  const [filterChange, setFilterChange] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [loading, setLoading] = useState(true);
@@ -244,6 +262,12 @@ function ListOfClinic({ canEdit = true, canDelete = true }: ListOfClinicProps) {
   });
 
   const [viewClinic, setViewClinic] = useState<Clinic | null>(null);
+  const [reviewClinic, setReviewClinic] = useState<Clinic | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const adminAuthHeader = (): Record<string, string> => {
+    const token = Cookies.get("token");
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
   const [viewLoading, setViewLoading] = useState(false);
 
   useEffect(() => {
@@ -305,21 +329,53 @@ function ListOfClinic({ canEdit = true, canDelete = true }: ListOfClinicProps) {
     }
 
     if (filterApproval !== "all") {
-      data = data.filter(
-        (c) => (c.approvalStatus || "pending") === filterApproval
+      data = data.filter((c) =>
+        filterApproval === "pending"
+          ? // "Pending" = registration awaiting approval OR profile changes awaiting approval
+            (c.approvalStatus || "pending") === "pending" ||
+            c.pendingUpdate?.status === "pending"
+          : (c.approvalStatus || "pending") === filterApproval
       );
     }
 
-    data.sort((a, b) => getClinicTimestamp(b) - getClinicTimestamp(a));
+    const changeTime = (c: Clinic) =>
+      new Date(
+        (c.pendingUpdate?.status === "pending"
+          ? c.pendingUpdate?.requestedAt
+          : c.updateReview?.at || c.pendingUpdate?.requestedAt) || 0
+      ).getTime();
+    const changeStatus = (c: Clinic) =>
+      c.pendingUpdate?.status === "pending"
+        ? "pending"
+        : c.updateReview?.status || (c.pendingUpdate?.status === "rejected" ? "rejected" : "none");
+
+    if (filterChange !== "all") {
+      data = data.filter((c) => changeStatus(c) === filterChange);
+    }
+
+    // Clinics with a request waiting always float to the top, newest first.
+    data.sort((a, b) => {
+      const pa = a.pendingUpdate?.status === "pending" ? 1 : 0;
+      const pb = b.pendingUpdate?.status === "pending" ? 1 : 0;
+      if (pa !== pb) return pb - pa;
+      if (pa && pb) return changeTime(b) - changeTime(a);
+      if (filterChange !== "all" && filterChange !== "none") return changeTime(b) - changeTime(a);
+      return getClinicTimestamp(b) - getClinicTimestamp(a);
+    });
 
     return data;
-  }, [clinics, search, filterCategory, filterApproval]);
+  }, [clinics, search, filterCategory, filterApproval, filterChange]);
+
+  const pendingChangeCount = useMemo(
+    () => clinics.filter((c) => c.pendingUpdate?.status === "pending").length,
+    [clinics]
+  );
 
   const totalPages = Math.max(1, Math.ceil(filteredClinics.length / itemsPerPage));
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, filterCategory, filterApproval, itemsPerPage]);
+  }, [search, filterCategory, filterApproval, filterChange, itemsPerPage]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
@@ -589,6 +645,7 @@ function ListOfClinic({ canEdit = true, canDelete = true }: ListOfClinicProps) {
 
       const res = await fetch(`${API_URL}/clinics/${editingClinic._id}`, {
         method: "PUT",
+        headers: adminAuthHeader(),
         body: formData,
       });
 
@@ -629,7 +686,7 @@ function ListOfClinic({ canEdit = true, canDelete = true }: ListOfClinicProps) {
     try {
       const res = await fetch(`${API_URL}/clinics/${clinic._id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...adminAuthHeader() },
         body: JSON.stringify({ isActive: nextIsActive }),
       });
 
@@ -682,6 +739,130 @@ function ListOfClinic({ canEdit = true, canDelete = true }: ListOfClinicProps) {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to approve clinic");
     }
+  };
+
+  const handleReviewUpdate = async (clinic: Clinic, action: "approve" | "reject") => {
+    let reason = "";
+    if (action === "reject") {
+      const input = window.prompt(
+        `Reject the profile changes for "${clinic.clinicName}"? Optionally add a reason (sent to the clinic by email):`,
+        ""
+      );
+      if (input === null) return;
+      reason = input;
+    }
+    setReviewBusy(true);
+    try {
+      const res = await fetch(
+        `${API_URL}/clinics/${clinic._id}/${action}-update`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", ...adminAuthHeader() },
+          body: JSON.stringify({ reason }),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || `Failed to ${action} changes`);
+      toast.success(action === "approve" ? "Changes approved and published" : "Changes rejected");
+      setReviewClinic(null);
+      await fetchClinics();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : `Failed to ${action} changes`);
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const FIELD_LABELS: Record<string, string> = {
+    clinicName: "Clinic Name", clinicType: "Clinic Type", ownerName: "Owner Name",
+    website: "Website", dermaCategory: "Category", address: "Address", addresses: "Saved Addresses",
+    city: "City", sector: "Sector", pincode: "Pincode", mapLink: "Map Link",
+    contactNumber: "Contact Number", whatsapp: "WhatsApp", email: "Email",
+    workingHours: "Working Hours", licenseNo: "License No.", experience: "Experience",
+    treatmentsAvailable: "Treatments Available", availableServices: "Available Services",
+    consultationFee: "Consultation Fee", bookingMode: "Booking Mode",
+    clinicDescription: "Description", instagram: "Instagram", linkedin: "LinkedIn",
+    facebook: "Facebook", standardPlanLink: "Standard Plan Link", clinicStatus: "Status",
+    video: "Video", services: "Services", doctors: "Doctors", clinicServices: "Clinic Services",
+    clinicLogo: "Logo", bannerImage: "Banner", rateCard: "Rate Card",
+    specialOffers: "Special Offers", photos: "Photos", certifications: "Certifications",
+    gstNumber: "GST Number",
+  };
+
+  const MEDIA_FIELDS = ["clinicLogo", "bannerImage", "rateCard", "specialOffers", "photos", "certifications"];
+  const mediaList = (value: any): string[] =>
+    (Array.isArray(value) ? value : value ? [value] : []).filter(
+      (v) => typeof v === "string" && v.trim()
+    );
+  const isImageUrl = (url: string) =>
+    url.startsWith("data:image") || /\.(png|jpe?g|webp|gif|avif|svg|bmp)(\?|$)/i.test(url);
+
+  const stripHtml = (v: string) => v.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+  /** Turns any stored value into a list of human-readable lines. */
+  const toLines = (value: any, field?: string): string[] => {
+    if (value === undefined || value === null || value === "") return [];
+    if (field === "dermaCategory") {
+      if (typeof value === "object") return value?.name ? [value.name] : [];
+      return [categories.find((c) => c._id === value)?.name || String(value)];
+    }
+    if (field === "clinicServices") {
+      return (Array.isArray(value) ? value : []).map((id) => {
+        const hit = serviceCatalog.find((x: any) => x._id === id);
+        return hit?.name || String(id);
+      });
+    }
+    if (Array.isArray(value)) {
+      return value.flatMap((item) => {
+        if (item && typeof item === "object") {
+          const text = Object.entries(item)
+            .filter(([k, v]) => k !== "_id" && v !== "" && v !== null && v !== undefined)
+            .map(([, v]) => String(v))
+            .join(" · ");
+          return text ? [text] : [];
+        }
+        const text = String(item);
+        return text ? [text.split("/").pop() || text] : [];
+      });
+    }
+    if (typeof value === "object") {
+      if (field === "workingHours") {
+        return Object.entries(value)
+          .filter(([k, v]) => k !== "_id" && v)
+          .map(([k, v]) => `${k}: ${typeof v === "object" ? Object.values(v as any).join(" - ") : v}`);
+      }
+      return Object.entries(value)
+        .filter(([k, v]) => k !== "_id" && v !== "" && v !== null && v !== undefined)
+        .map(([k, v]) => `${k}: ${String(v)}`);
+    }
+    const text = String(value);
+    return [field === "clinicDescription" ? stripHtml(text) : text];
+  };
+
+  /** Only the fields whose value actually differs, with per-line diff info. */
+  const buildReviewRows = (clinic: Clinic) => {
+    const pending = clinic.pendingUpdate;
+    if (!pending) return [];
+    const data = pending.data || {};
+    const keys = Array.from(new Set([...(pending.fields || []), ...Object.keys(data)]));
+    const rows: {
+      field: string; label: string; before: string[]; after: string[]; media?: boolean;
+    }[] = [];
+    for (const field of keys) {
+      if (["slug", "_id", "cuc"].includes(field)) continue;
+      if (MEDIA_FIELDS.includes(field)) {
+        const before = mediaList((clinic as any)[field]);
+        const after = mediaList(data[field]);
+        if (before.join("|") === after.join("|")) continue;
+        rows.push({ field, label: FIELD_LABELS[field] || field, before, after, media: true });
+        continue;
+      }
+      const before = toLines((clinic as any)[field], field);
+      const after = toLines(data[field], field);
+      if (before.join("\n") === after.join("\n")) continue;
+      rows.push({ field, label: FIELD_LABELS[field] || field, before, after });
+    }
+    return rows;
   };
 
   const handleReject = async (clinic: Clinic) => {
@@ -1008,6 +1189,30 @@ function ListOfClinic({ canEdit = true, canDelete = true }: ListOfClinicProps) {
     <div className={styles.container}>
       {/* <h1 className={styles.heading}>List Of Clinic</h1> */}
 
+      {pendingChangeCount > 0 && (
+        <div
+          style={{
+            display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
+            background: "#fffbeb", border: "1px solid #fcd34d", color: "#92400e",
+            borderRadius: 12, padding: "10px 14px", marginBottom: 12, fontWeight: 600,
+          }}
+        >
+          <span>
+            {pendingChangeCount} clinic{pendingChangeCount > 1 ? "s have" : " has"} submitted profile
+            changes waiting for your approval.
+          </span>
+          {filterChange !== "pending" && (
+            <button
+              type="button"
+              onClick={() => setFilterChange("pending")}
+              style={{ background: "#f59e0b", color: "#fff", border: 0, borderRadius: 8, padding: "6px 14px", cursor: "pointer", fontWeight: 700 }}
+            >
+              Show requests
+            </button>
+          )}
+        </div>
+      )}
+
       <div className={styles.toolbar}>
         <input
           className={styles.search}
@@ -1033,9 +1238,21 @@ function ListOfClinic({ canEdit = true, canDelete = true }: ListOfClinicProps) {
           onChange={(e) => setFilterApproval(e.target.value)}
         >
           <option value="all">All Registrations</option>
-          <option value="pending">Pending Approval</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
+          <option value="pending">Pending Approval (registration / changes)</option>
+          <option value="approved">Registration Approved</option>
+          <option value="rejected">Registration Rejected</option>
+        </select>
+        <select
+          className={styles.filter}
+          value={filterChange}
+          onChange={(e) => setFilterChange(e.target.value)}
+          title="Profile change requests from clinics"
+        >
+          <option value="all">All Profile Changes</option>
+          <option value="pending">Changes: Pending</option>
+          <option value="approved">Changes: Approved</option>
+          <option value="rejected">Changes: Rejected</option>
+          <option value="none">No change requests</option>
         </select>
         <select
           className={`${styles.filter} ${styles.pageFilter}`}
@@ -1181,6 +1398,37 @@ function ListOfClinic({ canEdit = true, canDelete = true }: ListOfClinicProps) {
                   </td>
                   <td className={styles.frozenCell} style={{ left: 206, width: 160, minWidth: 160 }}>
                     {clinic.clinicName}
+                    {clinic.pendingUpdate?.status === "pending" ? (
+                      <div style={{ marginTop: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => setReviewClinic(clinic)}
+                          style={{
+                            background: "#f59e0b", color: "#fff", border: 0, whiteSpace: "nowrap",
+                            borderRadius: 999, padding: "4px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer",
+                          }}
+                        >
+                          Review changes
+                        </button>
+                        <div style={{ fontSize: 11, color: "#92400e", marginTop: 3 }}>
+                          Requested{" "}
+                          {clinic.pendingUpdate.requestedAt
+                            ? new Date(clinic.pendingUpdate.requestedAt).toLocaleString()
+                            : ""}
+                        </div>
+                      </div>
+                    ) : clinic.updateReview?.status ? (
+                      <div
+                        style={{
+                          fontSize: 11, marginTop: 4,
+                          color: clinic.updateReview.status === "approved" ? "#15803d" : "#b91c1c",
+                        }}
+                        title={clinic.updateReview.reason || undefined}
+                      >
+                        Changes {clinic.updateReview.status}{" "}
+                        {clinic.updateReview.at ? new Date(clinic.updateReview.at).toLocaleDateString() : ""}
+                      </div>
+                    ) : null}
                   </td>
                   <td>{clinic.slug || "-"}</td>
                   <td>{clinic.clinicType || "-"}</td>
@@ -2043,6 +2291,152 @@ function ListOfClinic({ canEdit = true, canDelete = true }: ListOfClinicProps) {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ================= REVIEW PROFILE CHANGES MODAL ================= */}
+      {reviewClinic && reviewClinic.pendingUpdate && (
+        <div className={styles.modalOverlay} onClick={() => !reviewBusy && setReviewClinic(null)}>
+          <div
+            className={styles.modal}
+            style={{ maxWidth: 820, width: "92%", maxHeight: "85vh", overflowY: "auto" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 style={{ margin: "0 0 4px" }}>Profile changes — {reviewClinic.clinicName}</h2>
+            <p style={{ margin: "0 0 14px", color: "#64748b", fontSize: 13 }}>
+              Requested{" "}
+              {reviewClinic.pendingUpdate.requestedAt
+                ? new Date(reviewClinic.pendingUpdate.requestedAt).toLocaleString()
+                : ""}
+              . Nothing is live until you approve.
+            </p>
+            {(() => {
+              const rows = buildReviewRows(reviewClinic);
+              if (!rows.length) {
+                return (
+                  <p style={{ color: "#64748b", fontSize: 14 }}>
+                    No visible differences — the requested values match the current profile.
+                  </p>
+                );
+              }
+              const mediaCell = (items: string[], other: string[], kind: "before" | "after") =>
+                items.length === 0 ? (
+                  <span style={{ color: "#94a3b8" }}>— none —</span>
+                ) : (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {items.map((raw, i) => {
+                      const url = resolveMediaUrl(raw) || undefined;
+                      const changed = !other.includes(raw);
+                      const border = changed
+                        ? kind === "before" ? "2px solid #ef4444" : "2px solid #22c55e"
+                        : "1px solid #e2e8f0";
+                      return (
+                        <a
+                          key={i}
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={changed ? (kind === "before" ? "Will be removed" : "New") : "Unchanged"}
+                          style={{
+                            position: "relative", display: "block", width: 96, height: 96, borderRadius: 10,
+                            overflow: "hidden", border, background: "#f8fafc", textDecoration: "none",
+                            opacity: changed && kind === "before" ? 0.75 : 1,
+                          }}
+                        >
+                          {isImageUrl(raw) ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                          ) : (
+                            <span style={{ display: "flex", height: "100%", alignItems: "center", justifyContent: "center", fontSize: 12, color: "#475569", padding: 6, textAlign: "center" }}>
+                              Open file
+                            </span>
+                          )}
+                          {changed && (
+                            <span
+                              style={{
+                                position: "absolute", left: 0, right: 0, bottom: 0, fontSize: 10, fontWeight: 700,
+                                textAlign: "center", color: "#fff", padding: "2px 0",
+                                background: kind === "before" ? "#ef4444" : "#22c55e",
+                              }}
+                            >
+                              {kind === "before" ? "REMOVED" : "NEW"}
+                            </span>
+                          )}
+                        </a>
+                      );
+                    })}
+                  </div>
+                );
+              const cell = (lines: string[], other: string[], kind: "before" | "after") =>
+                lines.length === 0 ? (
+                  <span style={{ color: "#94a3b8" }}>— empty —</span>
+                ) : (
+                  lines.map((line, i) => {
+                    const changed = !other.includes(line);
+                    return (
+                      <div
+                        key={i}
+                        style={{
+                          padding: "2px 6px", margin: "2px 0", borderRadius: 6, wordBreak: "break-word",
+                          background: changed ? (kind === "before" ? "#fee2e2" : "#dcfce7") : "transparent",
+                          color: changed ? (kind === "before" ? "#991b1b" : "#166534") : "#475569",
+                          textDecoration: changed && kind === "before" ? "line-through" : "none",
+                          fontWeight: changed ? 600 : 400,
+                        }}
+                      >
+                        {changed ? (kind === "before" ? "− " : "+ ") : ""}
+                        {line}
+                      </div>
+                    );
+                  })
+                );
+              return (
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ textAlign: "left", background: "#f1f5f9" }}>
+                      <th style={{ padding: 8, width: "20%" }}>What changed</th>
+                      <th style={{ padding: 8, width: "40%" }}>Current (live)</th>
+                      <th style={{ padding: 8, width: "40%" }}>Requested</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.field} style={{ borderTop: "1px solid #e2e8f0", verticalAlign: "top" }}>
+                        <td style={{ padding: 8, fontWeight: 700 }}>{row.label}</td>
+                        <td style={{ padding: 8 }}>
+                          {row.media ? mediaCell(row.before, row.after, "before") : cell(row.before, row.after, "before")}
+                        </td>
+                        <td style={{ padding: 8 }}>
+                          {row.media ? mediaCell(row.after, row.before, "after") : cell(row.after, row.before, "after")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              );
+            })()}
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 16 }}>
+              <button type="button" disabled={reviewBusy} onClick={() => setReviewClinic(null)}>
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={reviewBusy}
+                onClick={() => handleReviewUpdate(reviewClinic, "reject")}
+                style={{ background: "#dc2626", color: "#fff", border: 0, borderRadius: 8, padding: "8px 16px", cursor: "pointer" }}
+              >
+                Reject
+              </button>
+              <button
+                type="button"
+                disabled={reviewBusy}
+                onClick={() => handleReviewUpdate(reviewClinic, "approve")}
+                style={{ background: "#16a34a", color: "#fff", border: 0, borderRadius: 8, padding: "8px 16px", cursor: "pointer" }}
+              >
+                {reviewBusy ? "Working..." : "Approve & publish"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

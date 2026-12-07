@@ -6,9 +6,9 @@ import styles from "@/styles/UpdateOffer.module.css";
 import axios from "axios";
 import React, { useEffect, useRef, useState } from "react";
 
-const REQUIRED_WIDTH = 473;
-const REQUIRED_HEIGHT = 300;
-const MAX_FEATURED_ITEMS = 3;
+const REQUIRED_WIDTH = 1920;
+const REQUIRED_HEIGHT = 500;
+const MAX_FEATURED_ITEMS = 1;
 
 type FeaturedItem = {
   _id: string;
@@ -157,7 +157,7 @@ const B2BFeaturedSectionManager = ({
     setMessage("");
 
     if (!editingId && isFull) {
-      setError(`Only ${MAX_FEATURED_ITEMS} featured images are allowed. Delete one to add another.`);
+      setError(`Only one B2B banner is allowed. Delete the existing one to add another.`);
       return;
     }
 
@@ -214,19 +214,23 @@ const B2BFeaturedSectionManager = ({
       <h1>B2B Featured Section</h1>
 
       <div className={styles.instructions}>
-        <p>Upload images for the B2B homepage featured section (clinics, doctors &amp; B2B users).</p>
+        <p>Upload the single banner shown on the B2B homepage (clinics, doctors &amp; B2B users).</p>
         <ul>
           <li>
             Required size: <strong>{REQUIRED_WIDTH}px x {REQUIRED_HEIGHT}px</strong>
           </li>
           <li>Any other image size will be rejected.</li>
-          <li>The B2B homepage keeps the same banner display size.</li>
+          <li>The banner is shown full width on the B2B homepage.</li>
           <li>
-            Maximum <strong>{MAX_FEATURED_ITEMS} images</strong> — currently{" "}
+            Only <strong>one banner</strong> — currently{" "}
             <strong>
               {items.length}/{MAX_FEATURED_ITEMS}
             </strong>{" "}
             used.
+          </li>
+          <li>
+            Clicking the banner opens the standalone <strong>Subscription Plan</strong> page for clinics and the{" "}
+            <strong>Become a Clinic</strong> form for B2B users. The link below is used for everyone else.
           </li>
         </ul>
       </div>
@@ -286,7 +290,7 @@ const B2BFeaturedSectionManager = ({
             src={previewUrl}
             alt="Preview"
             className={styles.offerImage}
-            style={{ maxHeight: 300, marginTop: 16 }}
+            style={{ maxHeight: 200, marginTop: 16 }}
           />
         )}
 

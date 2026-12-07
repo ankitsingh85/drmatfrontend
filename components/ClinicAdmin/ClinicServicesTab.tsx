@@ -48,7 +48,12 @@ export default function ClinicServicesTab({
 
       if (!res.ok) throw new Error("Failed to save selected services");
 
-      toast.success("Services updated successfully");
+      const saved = await res.json().catch(() => null);
+      if (saved?.pendingApproval) {
+        toast.success("Service changes sent to the admin for approval");
+      } else {
+        toast.success("Services updated successfully");
+      }
       onSaved?.(selectedIds);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save selected services");

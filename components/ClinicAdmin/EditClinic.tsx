@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Cookies from "js-cookie";
 import { jwtDecode } from "jwt-decode";
 import {
@@ -316,6 +316,19 @@ export default function EditClinic({ clinicId, clinic, onSaved }: EditClinicProp
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  // Clinic edits go to the admin for approval instead of going live.
+  const [pendingNotice, setPendingNotice] = useState("");
+  const lastSaveWasPending = useRef(false);
+  const pendingFromRecord = (data: any) => {
+    const pu = data?.pendingUpdate;
+    if (pu?.status === "pending") {
+      return "Your profile changes are waiting for admin approval. The details below show your current approved profile until then.";
+    }
+    if (pu?.status === "rejected") {
+      return `Your last profile changes were not approved${pu.rejectionReason ? `: ${pu.rejectionReason}` : "."}`;
+    }
+    return "";
+  };
   const [clinicRecord, setClinicRecord] = useState<ClinicRecord | null>(initialClinicRecord());
   const [addresses, setAddresses] = useState<ClinicAddress[]>([]);
   const [selectedAddressIndex, setSelectedAddressIndex] = useState(0);
@@ -387,6 +400,7 @@ export default function EditClinic({ clinicId, clinic, onSaved }: EditClinicProp
 
   useEffect(() => {
     const hydrate = (data: ClinicRecord | null) => {
+      setPendingNotice(pendingFromRecord(data));
       if (!data) return;
 
       const apiAddresses = Array.isArray(data.addresses)
@@ -614,6 +628,13 @@ export default function EditClinic({ clinicId, clinic, onSaved }: EditClinicProp
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.message || "Failed to update clinic");
+    lastSaveWasPending.current = !!data?.pendingApproval;
+    if (data?.pendingApproval) {
+      setPendingNotice(pendingFromRecord(data));
+      toast.info(
+        "Your clinic profile changes are pending admin approval. Please wait a few minutes — your profile will update once approved."
+      );
+    }
     const persistedAddresses = Array.isArray(data?.addresses)
       ? mergeAddresses([], data.addresses.map(normalizeAddress))
       : normalizedAddresses;
@@ -670,7 +691,11 @@ export default function EditClinic({ clinicId, clinic, onSaved }: EditClinicProp
     setMessage("");
     try {
       await persistClinic();
-      setMessage("Clinic profile updated successfully.");
+      setMessage(
+        lastSaveWasPending.current
+          ? "Your changes were sent to the admin for approval. They will go live once approved."
+          : "Clinic profile updated successfully."
+      );
       setLogoFile(null);
       setBannerFile(null);
     } catch (error: any) {
@@ -725,7 +750,11 @@ export default function EditClinic({ clinicId, clinic, onSaved }: EditClinicProp
       await persistClinic(nextAddresses, nextSelectedIndex);
       setShowAddressModal(false);
       setEditingAddressIndex(null);
-      setMessage("Clinic address saved successfully.");
+      setMessage(
+        lastSaveWasPending.current
+          ? "Address change sent to the admin for approval."
+          : "Clinic address saved successfully."
+      );
     } catch (error: any) {
       console.error("Address save failed:", error);
       setMessage(error?.message || "Failed to save address.");
@@ -775,6 +804,14 @@ export default function EditClinic({ clinicId, clinic, onSaved }: EditClinicProp
 
   return (
     <form className={styles.form} onSubmit={handleSubmit}>
+      {pendingNotice && (
+        <div
+          className={styles.message}
+          style={{ background: "#fffbeb", color: "#92400e", border: "1px solid #fcd34d" }}
+        >
+          {pendingNotice}
+        </div>
+      )}
       {message && <div className={styles.message}>{message}</div>}
 
       <section className={styles.section}>

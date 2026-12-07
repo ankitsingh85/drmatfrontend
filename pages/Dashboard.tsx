@@ -54,6 +54,8 @@ import ListOfWorkshopTraning from "@/components/AdminPanel/ListOfWorkshopTraning
 import ListOfSupportTickets from "@/components/AdminPanel/ListOfSupportTickets";
 import ListOfTransactions from "@/components/AdminPanel/ListOfTransactions";
 import ListOfTreatmentCommissions from "@/components/AdminPanel/ListOfTreatmentCommissions";
+import B2BOffersManager from "@/components/AdminPanel/B2BOffersManager";
+import ListOfB2BEnquiries from "@/components/AdminPanel/ListOfB2BEnquiries";
 import ListOfShipments from "@/components/AdminPanel/ListOfShipments";
 
 /* ✅ DOCTOR */
@@ -111,6 +113,8 @@ import {
   FiStar,
   FiTrendingUp,
   FiGift,
+  FiInbox,
+  FiPackage,
   FiZap,
   FiBookmark,
   FiFilm,
@@ -159,6 +163,8 @@ type ModuleSectionConfig = {
   CreateComponent: ComponentType<any>;
 };
 
+const SECTION_PERMISSION: Record<string, string> = {"listOfTopProduct":"topProduct","offer1":"productOffer","offer2":"treatmentOffer","offer3":"couponOffer","featuredSection":"featuredSection","b2bFeaturedSection":"b2bFeaturedSection","latestshorts":"latestShorts","treatmentshorts":"treatmentShorts","supportTickets":"supportTickets","transactions":"transactions","shipments":"shipments","treatmentCommission":"treatmentCommission","b2bOffers":"b2bOffers","enquiries":"enquiries"};
+
 export default function SuperAdminDashboard() {
   const router = useRouter();
   const toast = useToast();
@@ -168,6 +174,9 @@ export default function SuperAdminDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  // Clinic profile-change requests waiting for admin approval (sidebar badge).
+  const [pendingClinicChanges, setPendingClinicChanges] = useState(0);
+  const lastPendingClinicCount = useRef<number | null>(null);
   // Back button → admin login page, never the public site.
   useBackToAdminLogin(!checkingAuth);
   const [summaryLoading, setSummaryLoading] = useState(false);
@@ -207,6 +216,47 @@ export default function SuperAdminDashboard() {
     b2bUsers: [] as any[],
     courseTypes: [] as any[],
   });
+
+  // Poll for clinic profile-change requests so the admin is notified
+  // (sidebar badge + a toast when a new one arrives).
+  useEffect(() => {
+    if (checkingAuth) return;
+    let cancelled = false;
+    const poll = async () => {
+      const token = Cookies.get("token");
+      if (!token) return;
+      try {
+        const res = await fetch(`${API_URL}/clinics/pending-updates/summary`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const count = Number(data?.count) || 0;
+        const previous = lastPendingClinicCount.current;
+        if (previous !== null && count > previous) {
+          const newest = data?.latest?.[0]?.clinicName;
+          toast.success(
+            newest
+              ? `New clinic profile change request from ${newest}`
+              : "New clinic profile change request received"
+          );
+        }
+        lastPendingClinicCount.current = count;
+        setPendingClinicChanges(count);
+      } catch {
+        /* ignore transient errors */
+      }
+    };
+    poll();
+    const timer = window.setInterval(poll, 30000);
+    const onFocus = () => poll();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [checkingAuth]);
 
   const permissionFor = useCallback(
     (moduleId: string): AdminPermission => {
@@ -702,9 +752,11 @@ export default function SuperAdminDashboard() {
       "transactions",
       "shipments",
       "treatmentCommission",
+      "b2bOffers",
+      "enquiries",
     ];
     const isOthersSection = othersSectionIds.includes(activeSection);
-    if (!stillVisible && !(isOthersSection && canView("others"))) {
+    if (!stillVisible && !(isOthersSection && canView(SECTION_PERMISSION[activeSection]))) {
       setActiveSection("dashBoard");
       setSectionMode("list");
     }
@@ -1016,14 +1068,25 @@ export default function SuperAdminDashboard() {
                 {module.icon}
                 <span className={styles.label}>{module.label}</span>
               </span>
+              {module.id === "clinic" && pendingClinicChanges > 0 && (
+                <span
+                  title={`${pendingClinicChanges} clinic profile change request(s) waiting`}
+                  style={{
+                    background: "#ef4444", color: "#fff", borderRadius: 999, fontSize: 11,
+                    fontWeight: 700, minWidth: 20, height: 20, display: "inline-flex",
+                    alignItems: "center", justifyContent: "center", padding: "0 6px", marginLeft: "auto",
+                  }}
+                >
+                  {pendingClinicChanges}
+                </span>
+              )}
             </li>
           ))}
 
           {/* These used to be nested under a collapsible "OTHERS" group;
               now shown as regular top-level items, still gated behind the
               single "others" permission toggle. */}
-          {canView("others") &&
-            [
+          {[
               { id: "listOfTopProduct", label: "List Top Product", icon: <FiTrendingUp /> },
               { id: "offer1", label: "Product Offer", icon: <FiGift /> },
               { id: "offer2", label: "Treatment Offer", icon: <FiZap /> },
@@ -1036,7 +1099,9 @@ export default function SuperAdminDashboard() {
               { id: "transactions", label: "Transactions", icon: <FiDollarSign /> },
               { id: "shipments", label: "Shipments (Shiprocket)", icon: <FiTruck /> },
               { id: "treatmentCommission", label: "Treatment Commission", icon: <FiBarChart2 /> },
-            ].map((item) => (
+              { id: "b2bOffers", label: "B2B Offers", icon: <FiPackage /> },
+              { id: "enquiries", label: "B2B Enquiries", icon: <FiInbox /> },
+            ].filter((item) => canView(SECTION_PERMISSION[item.id])).map((item) => (
               <li
                 key={item.id}
                 className={`${styles.menuItem} ${
@@ -1051,7 +1116,7 @@ export default function SuperAdminDashboard() {
               </li>
             ))}
 
-          {!isSuperAdmin && visibleModules.length === 0 && !canView("others") && (
+          {!isSuperAdmin && visibleModules.length === 0 && !Object.values(SECTION_PERMISSION).some((p) => canView(p)) && (
             <p
               style={{
                 fontSize: "12px",
@@ -1430,35 +1495,41 @@ export default function SuperAdminDashboard() {
             </div>
           ) : (
             <>
-              {canView("others") && activeSection === "listOfTopProduct" && (
+              {canView("topProduct") && activeSection === "listOfTopProduct" && (
                 <ListOfTopProduct />
               )}
-              {canView("others") && activeSection === "offer1" && <Offer1 />}
-              {canView("others") && activeSection === "offer2" && <Offer2 />}
-              {canView("others") && activeSection === "offer3" && <Offer3 />}
-              {canView("others") && activeSection === "featuredSection" && (
+              {canView("productOffer") && activeSection === "offer1" && <Offer1 />}
+              {canView("treatmentOffer") && activeSection === "offer2" && <Offer2 />}
+              {canView("couponOffer") && activeSection === "offer3" && <Offer3 />}
+              {canView("featuredSection") && activeSection === "featuredSection" && (
                 <FeaturedSectionManager />
               )}
-              {canView("others") && activeSection === "b2bFeaturedSection" && (
+              {canView("b2bFeaturedSection") && activeSection === "b2bFeaturedSection" && (
                 <B2BFeaturedSectionManager />
               )}
-              {canView("others") && activeSection === "latestshorts" && (
+              {canView("latestShorts") && activeSection === "latestshorts" && (
                 <LatestShorts />
               )}
-              {canView("others") && activeSection === "treatmentshorts" && (
+              {canView("treatmentShorts") && activeSection === "treatmentshorts" && (
                 <TreatmentShorts />
               )}
-              {canView("others") && activeSection === "supportTickets" && (
+              {canView("supportTickets") && activeSection === "supportTickets" && (
                 <ListOfSupportTickets />
               )}
-              {canView("others") && activeSection === "transactions" && (
+              {canView("transactions") && activeSection === "transactions" && (
                 <ListOfTransactions />
               )}
-              {canView("others") && activeSection === "shipments" && (
+              {canView("shipments") && activeSection === "shipments" && (
                 <ListOfShipments />
               )}
-              {canView("others") && activeSection === "treatmentCommission" && (
+              {canView("treatmentCommission") && activeSection === "treatmentCommission" && (
                 <ListOfTreatmentCommissions />
+              )}
+              {canView("b2bOffers") && activeSection === "b2bOffers" && (
+                <B2BOffersManager canEdit={canCreate("b2bOffers")} canDelete={canDelete("b2bOffers")} />
+              )}
+              {canView("enquiries") && activeSection === "enquiries" && (
+                <ListOfB2BEnquiries canEdit={canCreate("enquiries")} canDelete={canDelete("enquiries")} />
               )}
               {/* {activeSection === "userorderhistory" && <UserOrderHistory />} */}
               {activeSection === "createPatient" && <CreatePatient />}

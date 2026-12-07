@@ -529,9 +529,6 @@ useEffect(() => {
 
   {currentRole === "b2buser" && (
     <>
-      <Link href="/B2BUserDashboard" className={styles.navLink}>
-        My Dashboard
-      </Link>
       <button
         type="button"
         className={styles.businessNavLink}

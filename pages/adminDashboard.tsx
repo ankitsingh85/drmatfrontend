@@ -144,6 +144,8 @@ type ModuleSectionConfig = {
    Clinic / Product / Doctor) and no permission logic whatsoever. Any
    admin role can land here now; what they actually see inside is
    gated by their real permissions, fetched below. */
+const SECTION_PERMISSION: Record<string, string> = {"listOfTopProduct":"topProduct","offer1":"productOffer","offer2":"treatmentOffer","offer3":"couponOffer","featuredSection":"featuredSection","b2bFeaturedSection":"b2bFeaturedSection","latestshorts":"latestShorts","treatmentshorts":"treatmentShorts","supportTickets":"supportTickets","transactions":"transactions","shipments":"shipments","treatmentCommission":"treatmentCommission"};
+
 export default function AdminDashboard() {
   const router = useRouter();
   const toast = useToast();
@@ -675,7 +677,7 @@ export default function AdminDashboard() {
       "supportTickets",
     ];
     const isOthersSection = othersSectionIds.includes(activeSection);
-    if (!stillVisible && !(isOthersSection && canView("others"))) {
+    if (!stillVisible && !(isOthersSection && canView(SECTION_PERMISSION[activeSection]))) {
       setActiveSection("dashBoard");
       setSectionMode("list");
     }
@@ -993,7 +995,7 @@ export default function AdminDashboard() {
 
           {/* The whole "OTHERS" group is gated behind a single
               "others" permission toggle. */}
-          {canView("others") && (
+          {Object.values(SECTION_PERMISSION).some((p) => canView(p)) && (
             <>
               <li
                 className={styles.menuItem}
@@ -1040,7 +1042,7 @@ export default function AdminDashboard() {
             </>
           )}
 
-          {!isSuperAdmin && visibleModules.length === 0 && !canView("others") && (
+          {!isSuperAdmin && visibleModules.length === 0 && !Object.values(SECTION_PERMISSION).some((p) => canView(p)) && (
             <p
               style={{
                 fontSize: "12px",
@@ -1419,38 +1421,38 @@ export default function AdminDashboard() {
             </div>
           ) : (
             <>
-              {canView("others") && activeSection === "listOfTopProduct" && (
-                <ListOfTopProduct canEdit={canCreate("others")} canDelete={canDelete("others")} />
+              {canView("topProduct") && activeSection === "listOfTopProduct" && (
+                <ListOfTopProduct canEdit={canCreate("topProduct")} canDelete={canDelete("topProduct")} />
               )}
-              {canView("others") && activeSection === "offer1" && (
-                <Offer1 canEdit={canCreate("others")} canDelete={canDelete("others")} />
+              {canView("productOffer") && activeSection === "offer1" && (
+                <Offer1 canEdit={canCreate("productOffer")} canDelete={canDelete("productOffer")} />
               )}
-              {canView("others") && activeSection === "offer2" && (
-                <Offer2 canEdit={canCreate("others")} canDelete={canDelete("others")} />
+              {canView("treatmentOffer") && activeSection === "offer2" && (
+                <Offer2 canEdit={canCreate("treatmentOffer")} canDelete={canDelete("treatmentOffer")} />
               )}
-              {canView("others") && activeSection === "offer3" && (
-                <Offer3 canEdit={canCreate("others")} canDelete={canDelete("others")} />
+              {canView("couponOffer") && activeSection === "offer3" && (
+                <Offer3 canEdit={canCreate("couponOffer")} canDelete={canDelete("couponOffer")} />
               )}
-              {canView("others") && activeSection === "featuredSection" && (
+              {canView("featuredSection") && activeSection === "featuredSection" && (
                 <FeaturedSectionManager
-                  canEdit={canCreate("others")}
-                  canDelete={canDelete("others")}
+                  canEdit={canCreate("featuredSection")}
+                  canDelete={canDelete("featuredSection")}
                 />
               )}
-              {canView("others") && activeSection === "b2bFeaturedSection" && (
+              {canView("b2bFeaturedSection") && activeSection === "b2bFeaturedSection" && (
                 <B2BFeaturedSectionManager
-                  canEdit={canCreate("others")}
-                  canDelete={canDelete("others")}
+                  canEdit={canCreate("b2bFeaturedSection")}
+                  canDelete={canDelete("b2bFeaturedSection")}
                 />
               )}
-              {canView("others") && activeSection === "latestshorts" && (
-                <LatestShorts canEdit={canCreate("others")} canDelete={canDelete("others")} />
+              {canView("latestShorts") && activeSection === "latestshorts" && (
+                <LatestShorts canEdit={canCreate("latestShorts")} canDelete={canDelete("latestShorts")} />
               )}
-              {canView("others") && activeSection === "treatmentshorts" && (
-                <TreatmentShorts canEdit={canCreate("others")} canDelete={canDelete("others")} />
+              {canView("treatmentShorts") && activeSection === "treatmentshorts" && (
+                <TreatmentShorts canEdit={canCreate("treatmentShorts")} canDelete={canDelete("treatmentShorts")} />
               )}
-              {canView("others") && activeSection === "supportTickets" && (
-                <ListOfSupportTickets canEdit={canCreate("others")} />
+              {canView("supportTickets") && activeSection === "supportTickets" && (
+                <ListOfSupportTickets canEdit={canCreate("supportTickets")} />
               )}
               {/* {activeSection === "userorderhistory" && <UserOrderHistory />} */}
               {activeSection === "createPatient" && <CreatePatient />}
