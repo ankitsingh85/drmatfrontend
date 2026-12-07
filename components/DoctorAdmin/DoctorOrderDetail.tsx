@@ -11,6 +11,7 @@ import { API_URL } from "@/config/api";
 import FullPageLoader from "@/components/common/FullPageLoader";
 import { resolveMediaUrl } from "@/lib/media";
 import { useToast } from "@/context/ToastContext";
+import ShipmentTracker from "@/components/UserPanel/ShipmentTracker";
 
 interface OrderProduct {
   id: string;
@@ -531,6 +532,19 @@ export default function DoctorOrderDetail({ orderKey }: DoctorOrderDetailProps) 
             <p>Doctor purchase invoice</p>
           </div>
         </div>
+
+        {(order as any).orderType !== "treatment" &&
+          (order.products || []).some((p: any) => String(p.itemType || "product") !== "treatment") && (
+            <div style={{ marginBottom: 20 }}>
+              <ShipmentTracker
+                order={order as any}
+                ownerHeaders={{ "x-doctor-id": doctorId }}
+                onOrderStatusChange={(next) =>
+                  setOrder((prev) => (prev ? { ...prev, status: next } : prev))
+                }
+              />
+            </div>
+          )}
 
         <div className={styles.grid}>
           <div className={styles.card}>

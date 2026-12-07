@@ -17,6 +17,7 @@ import { API_URL } from "@/config/api";
 import FullPageLoader from "@/components/common/FullPageLoader";
 import { useConfirm } from "@/context/ConfirmContext";
 import { useToast } from "@/context/ToastContext";
+import DeliveryChip from "@/components/common/DeliveryChip";
 
 interface OrderProduct {
   id: string;
@@ -369,6 +370,9 @@ export default function B2BOrderHistory({ b2bUserId }: B2BOrderHistoryProps) {
                         )}
                         {statusLabel}
                       </span>
+                      <div style={{ marginTop: 6 }}>
+                        <DeliveryChip order={order} />
+                      </div>
                     </td>
                     <td onClick={(event) => event.stopPropagation()}>
                       {canCancelOrder(order) && (

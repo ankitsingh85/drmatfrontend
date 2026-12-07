@@ -10,6 +10,7 @@ import FullPageLoader from "@/components/common/FullPageLoader";
 import { resolveMediaUrl } from "@/lib/media";
 import { useConfirm } from "@/context/ConfirmContext";
 import { useToast } from "@/context/ToastContext";
+import DeliveryChip from "@/components/common/DeliveryChip";
 interface OrderProduct {
   id: string;
   name: string;
@@ -262,6 +263,7 @@ export default function DoctorOrderHistory({ doctorId }: DoctorOrderHistoryProps
                   <div className={styles.metaRight}>
                     <p>Doctor purchase</p>
                     <span className={`${styles.badge} ${statusClass}`}>{statusLabel}</span>
+                    <DeliveryChip order={order} />
                     {canCancelOrder(order) && (
                       <button
                         type="button"
