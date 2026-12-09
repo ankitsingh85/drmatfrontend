@@ -11,7 +11,6 @@ import {
   FiX,
   FiChevronRight,
   FiHelpCircle,
-  FiStar,
   FiActivity,
   FiUser,
   FiMessageSquare,
@@ -184,7 +183,6 @@ const UserDashboard: React.FC = () => {
     { id: "chat", label: "My Consultation", icon: <FiUser /> },
     // { id: "chat", label: "Chat", icon: <FiMessageSquare /> },
     { id: "helpcenter", label: "Help Center", icon: <FiHelpCircle /> },
-    { id: "rating", label: "Like Us? Give us 5 Stars", icon: <FiStar /> },
   ];
 
   /* ================= CONTENT ================= */

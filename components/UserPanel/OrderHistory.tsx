@@ -34,7 +34,10 @@ import {
   getShortDeliveryStatus,
   getTrackingSummary,
 } from "@/lib/shipmentTracking";
-import ProductReviewModal from "@/components/modal/ProductReviewModal";
+import ProductReviewModal, {
+  isReviewableProductId,
+  useReviewedProductIds,
+} from "@/components/modal/ProductReviewModal";
 
 interface OrderProduct {
   id: string;
@@ -94,6 +97,7 @@ const UserOrderHistory: React.FC<OrderHistoryProps> = ({ mode = "all" }) => {
   const [resolvedUser, setResolvedUser] = useState<ResolvedUser | null>(null);
   const [cancellingId, setCancellingId] = useState("");
   const [reviewTarget, setReviewTarget] = useState<{ id: string; name: string } | null>(null);
+  const { reviewedIds, refreshReviewed } = useReviewedProductIds();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<OrderFilter>("all");
 
@@ -697,7 +701,17 @@ const UserOrderHistory: React.FC<OrderHistoryProps> = ({ mode = "all" }) => {
                                   {isPaid &&
                                     !isCancelled &&
                                     p.itemType !== "treatment" &&
-                                    p.itemType !== "consultation" && (
+                                    p.itemType !== "consultation" &&
+                                    isReviewableProductId(p.id) &&
+                                    (order.status !== "Delivered" ? (
+                                      <span className={styles.textLink} style={{ color: "#94a3b8", cursor: "default" }} title="You can review this product once the order is delivered">
+                                        <FiStar /> Review after delivery
+                                      </span>
+                                    ) : reviewedIds.has(String(p.id)) ? (
+                                      <span className={styles.textLink} style={{ color: "#15803d", cursor: "default" }}>
+                                        <FiStar /> Reviewed
+                                      </span>
+                                    ) : (
                                       <button
                                         type="button"
                                         className={styles.textLink}
@@ -708,7 +722,7 @@ const UserOrderHistory: React.FC<OrderHistoryProps> = ({ mode = "all" }) => {
                                       >
                                         <FiStar /> Write a review
                                       </button>
-                                    )}
+                                    ))}
                                 </div>
                               </div>
                             </div>
@@ -796,6 +810,7 @@ const UserOrderHistory: React.FC<OrderHistoryProps> = ({ mode = "all" }) => {
           productId={reviewTarget.id}
           productName={reviewTarget.name}
           onClose={() => setReviewTarget(null)}
+          onSubmitted={refreshReviewed}
         />
       )}
     </div>

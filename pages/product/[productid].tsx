@@ -18,11 +18,15 @@ import { useToast } from "@/context/ToastContext";
 interface Review {
   _id: string;
 
-  name: string;
+  // Verified buyer's name (embedded product reviews use "user").
+  user?: string;
+  name?: string;
 
   rating: number;
 
   comment: string;
+
+  images?: string[];
 
   createdAt?: string;
 }
@@ -84,18 +88,8 @@ export default function ProductDetail() {
   const [lensPosition, setLensPosition] = useState({ x: 0, y: 0 });
   const imageRef = useRef<HTMLDivElement>(null);
 
-  // New review form
-  const [reviews, setReviews] = useState<Review[]>([]);
-
-  const [hoverRating, setHoverRating] = useState(0);
-
-  const [reviewForm, setReviewForm] = useState({
-    name: "",
-
-    rating: 0,
-
-    comment: "",
-  });
+  // Photo viewer for review images
+  const [lightbox, setLightbox] = useState<string | null>(null);
   // const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:5000/api";
 
   const getProductSlug = (raw: ApiProduct | Product) =>
@@ -162,23 +156,6 @@ export default function ProductDetail() {
     };
     fetchProduct();
   }, [productid]);
-  const fetchReviews = async () => {
-    if (!resolvedProductId) return;
-
-    try {
-      const res = await axios.get(
-        `${API_URL}/product-reviews/${resolvedProductId}`,
-      );
-
-      setReviews(res.data);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  useEffect(() => {
-    fetchReviews();
-  }, [resolvedProductId]);
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!imageRef.current) return;
     const { left, top, width, height } =
@@ -190,56 +167,6 @@ export default function ProductDetail() {
     setLensPosition({ x: lensX, y: lensY });
   };
 
-  const handleReviewSubmit = async () => {
-
-  if (
-    !reviewForm.name ||
-    !reviewForm.comment ||
-    reviewForm.rating === 0
-  ) {
-    toast.error("Please fill all review fields");
-    return;
-  }
-
-
-  if (!resolvedProductId) {
-    return;
-  }
-
-
-  try {
-
-    await axios.post(
-      `${API_URL}/product-reviews`,
-      {
-        productId: resolvedProductId,
-        name: reviewForm.name,
-        rating: reviewForm.rating,
-        comment: reviewForm.comment,
-      }
-    );
-
-
-    setReviewForm({
-      name: "",
-      rating: 0,
-      comment: "",
-    });
-
-
-    fetchReviews();
-
-
-  } catch (error) {
-
-    console.log(
-      "Review submit error",
-      error
-    );
-
-  }
-
-};
   if (loading) return <FullPageLoader />;
   if (!product) return <p style={{ padding: 20 }}>Product not found</p>;
 
@@ -504,215 +431,102 @@ export default function ProductDetail() {
             </section>
           )}
 
-          {activeTab==="reviews" && (
+          {activeTab === "reviews" && (
+            <section className={styles.detailsSection}>
+              <h2 className={styles.title}>Customer Reviews</h2>
+
+              <p
+                style={{
+                  margin: "0 0 18px", padding: "10px 14px", borderRadius: 12, background: "#f0f9ff",
+                  border: "1px solid #bae6fd", color: "#0c4a6e", fontSize: 14,
+                }}
+              >
+                Only customers who bought this product can review it. Bought it? Open{" "}
+                <a href="/UserDashboard?section=orderhistory" style={{ color: "#0d5d8f", fontWeight: 700 }}>
+                  My Orders
+                </a>{" "}
+                in your dashboard and tap &quot;Write a review&quot; — you can add photos too.
+              </p>
+
+              <div className={styles.reviewsList}>
+                {product.reviews.length === 0 ? (
+                  <p>No reviews yet</p>
+                ) : (
+                  [...product.reviews]
+                    .sort(
+                      (x, y) =>
+                        new Date(y.createdAt || 0).getTime() - new Date(x.createdAt || 0).getTime()
+                    )
+                    .map((rev) => (
+                      <div key={rev._id} className={styles.reviewItem}>
+                        <h3 style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                          {rev.user || rev.name || "Customer"}
+                          <span
+                            style={{
+                              fontSize: 11, fontWeight: 700, color: "#15803d", background: "#dcfce7",
+                              padding: "2px 8px", borderRadius: 999,
+                            }}
+                          >
+                            ✓ Verified purchase
+                          </span>
+                        </h3>
+
+                        <div className={styles.reviewStars}>
+                          {[1, 2, 3, 4, 5].map((st) => (
+                            <FaStar
+                              key={st}
+                              className={st <= rev.rating ? styles.starActive : styles.starInput}
+                            />
+                          ))}
+                        </div>
+
+                        <p className={styles.reviewComment}>{rev.comment}</p>
+
+                        {Array.isArray(rev.images) && rev.images.length > 0 && (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
+                            {rev.images.map((img, i) => (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                key={i}
+                                src={resolveMediaUrl(img) || img}
+                                alt="Review photo"
+                                onClick={() => setLightbox(resolveMediaUrl(img) || img)}
+                                style={{
+                                  width: 84, height: 84, objectFit: "cover", borderRadius: 12,
+                                  border: "1px solid #e2e8f0", cursor: "zoom-in",
+                                }}
+                              />
+                            ))}
+                          </div>
+                        )}
+
+                        {rev.createdAt && (
+                          <small style={{ color: "#94a3b8" }}>
+                            {new Date(rev.createdAt).toLocaleDateString("en-IN", {
+                              day: "numeric", month: "short", year: "numeric",
+                            })}
+                          </small>
+                        )}
+                      </div>
+                    ))
+                )}
+              </div>
+            </section>
+          )}
+
+          {lightbox && (
+            <div
+              onClick={() => setLightbox(null)}
+              style={{
+                position: "fixed", inset: 0, background: "rgba(15,23,42,.8)", zIndex: 3000,
+                display: "flex", alignItems: "center", justifyContent: "center", padding: 20, cursor: "zoom-out",
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={lightbox} alt="Review photo" style={{ maxWidth: "92vw", maxHeight: "90vh", borderRadius: 14 }} />
+            </div>
+          )}
 
-<section className={styles.detailsSection}>
-
-<h2 className={styles.title}>
-Customer Reviews
-</h2>
-
-
-
-<div className={styles.reviewForm}>
-
-
-<input
-
-className={styles.commentBox}
-
-placeholder="Your name"
-
-value={reviewForm.name}
-
-onChange={(e)=>
-setReviewForm({
-...reviewForm,
-name:e.target.value
-})
-}
-
-/>
-
-
-
-
-<div className={styles.starsInput}>
-
-
-{[1,2,3,4,5].map((star)=>(
-
-
-<FaStar
-
-key={star}
-
-className={
-star <= 
-(hoverRating || reviewForm.rating)
-
-?
-
-styles.starActive
-
-:
-
-styles.starInput
-}
-
-
-onMouseEnter={()=>
-setHoverRating(star)
-}
-
-
-onMouseLeave={()=>
-setHoverRating(0)
-}
-
-
-onClick={()=>
-setReviewForm({
-...reviewForm,
-rating:star
-})
-}
-
-
-/>
-
-
-))}
-
-
-
-</div>
-
-
-
-
-
-<textarea
-
-className={styles.commentBox}
-
-placeholder="Write your review"
-
-value={reviewForm.comment}
-
-onChange={(e)=>
-
-setReviewForm({
-
-...reviewForm,
-
-comment:e.target.value
-
-})
-
-}
-
-/>
-
-
-
-<button
-
-className={styles.submitReview}
-
-onClick={handleReviewSubmit}
-
->
-
-Submit Review
-
-</button>
-
-
-
-</div>
-
-
-
-
-
-
-
-<div className={styles.reviewsList}>
-
-
-{
-reviews.length===0
-
-?
-
-<p>No reviews yet</p>
-
-
-:
-
-reviews.map((rev)=>(
-
-
-<div
-key={rev._id}
-className={styles.reviewItem}
->
-
-
-<h3>
-{rev.name}
-</h3>
-
-
-
-<div className={styles.reviewStars}>
-
-{[1,2,3,4,5].map(s=>(
-
-<FaStar
-
-key={s}
-
-className={
-s<=rev.rating
-?
-styles.starActive
-:
-styles.starInput
-}
-
-/>
-
-))}
-
-</div>
-
-
-
-
-<p className={styles.reviewComment}>
-
-{rev.comment}
-
-</p>
-
-
-</div>
-
-
-))
-
-}
-
-
-
-</div>
-
-
-</section>
-
-)}
         
         </div>
       </div>

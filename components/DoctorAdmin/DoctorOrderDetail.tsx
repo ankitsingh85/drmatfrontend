@@ -12,6 +12,11 @@ import FullPageLoader from "@/components/common/FullPageLoader";
 import { resolveMediaUrl } from "@/lib/media";
 import { useToast } from "@/context/ToastContext";
 import ShipmentTracker from "@/components/UserPanel/ShipmentTracker";
+import ProductReviewModal, {
+  isReviewableProductId,
+  useReviewedProductIds,
+} from "@/components/modal/ProductReviewModal";
+import { FiStar } from "react-icons/fi";
 
 interface OrderProduct {
   id: string;
@@ -167,6 +172,8 @@ export default function DoctorOrderDetail({ orderKey }: DoctorOrderDetailProps) 
   const [order, setOrder] = useState<DoctorOrder | null>(null);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState("");
+  const [reviewTarget, setReviewTarget] = useState<{ id: string; name: string } | null>(null);
+  const { reviewedIds, refreshReviewed } = useReviewedProductIds("b2b");
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -460,6 +467,10 @@ export default function DoctorOrderDetail({ orderKey }: DoctorOrderDetailProps) 
   const displayDoctorContact = doctorProfile?.contactNo || doctorProfile?.phone || "";
   const displayDoctorAddress =
     doctorProfile?.address || order.address?.address || "Doctor billing address";
+  const isReviewPaid =
+    ["success", "paid"].includes(String(order.paymentStatus || "success").toLowerCase()) &&
+    order.status !== "Cancelled";
+
   const statusLabel =
     String(order.status || "").trim() ||
     (["success", "paid"].includes(String(order.paymentStatus || "").toLowerCase())
@@ -564,6 +575,24 @@ export default function DoctorOrderDetail({ orderKey }: DoctorOrderDetailProps) 
                     <div>
                       <p className={styles.itemName}>{item.name}</p>
                       <span className={styles.itemMeta}>Qty: {item.quantity}</span>
+                      {isReviewPaid &&
+                        item.itemType !== "treatment" &&
+                        isReviewableProductId(item.id) &&
+                        (order.status !== "Delivered" ? (
+                          <span style={{ marginLeft: 10, color: "#94a3b8", fontSize: 13 }} title="You can review this product once the order is delivered">Review after delivery</span>
+                        ) : reviewedIds.has(String(item.id)) ? (
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 10, color: "#15803d", fontSize: 13, fontWeight: 700 }}>
+                            <FiStar /> Reviewed
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setReviewTarget({ id: item.id, name: item.name })}
+                            style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 10, background: "none", border: 0, color: "#0d5d8f", fontSize: 13, fontWeight: 700, cursor: "pointer", padding: 0 }}
+                          >
+                            <FiStar /> Write a review
+                          </button>
+                        ))}
                     </div>
                   </div>
                   <div className={styles.itemPrice}>
@@ -651,6 +680,15 @@ export default function DoctorOrderDetail({ orderKey }: DoctorOrderDetailProps) 
           </div>
         </div>
       </div>
+      {reviewTarget && (
+        <ProductReviewModal
+          kind="b2b"
+          productId={reviewTarget.id}
+          productName={reviewTarget.name}
+          onClose={() => setReviewTarget(null)}
+          onSubmitted={refreshReviewed}
+        />
+      )}
     </div>
   );
 }

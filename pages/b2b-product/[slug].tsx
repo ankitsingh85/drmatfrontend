@@ -40,6 +40,8 @@ interface Review {
 
   comment: string;
 
+  images?: string[];
+
   createdAt: string;
 }
 interface ApiB2BProduct {
@@ -103,12 +105,7 @@ export default function B2BProductDetailPage() {
   const [mainImage, setMainImage] = useState<string | null>(null);
 
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [hoverRating, setHoverRating] = useState(0);
-  const [reviewForm, setReviewForm] = useState({
-    name: "",
-    rating: 0,
-    comment: "",
-  });
+  const [lightbox, setLightbox] = useState<string | null>(null);
 
   useEffect(() => {
     const key = Array.isArray(slug) ? slug[0] : slug;
@@ -219,39 +216,6 @@ export default function B2BProductDetailPage() {
       company: product.brandName,
       image: product.productImages?.[0],
     };
-  };
-  const handleReviewSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!product) return;
-
-    const res = await fetch(
-      `${API_URL}/reviews`,
-
-      {
-        method: "POST",
-
-        headers: {
-          "Content-Type": "application/json",
-        },
-
-        body: JSON.stringify({
-          productId: product._id,
-
-          ...reviewForm,
-        }),
-      },
-    );
-
-    if (res.ok) {
-      setReviewForm({
-        name: "",
-        rating: 5,
-        comment: "",
-      });
-
-      fetchReviews();
-    }
   };
   const handleAddToCart = () => {
     const payload = getCartPayload();
@@ -452,75 +416,22 @@ export default function B2BProductDetailPage() {
                 <section className={styles.reviewSection}>
                   <h2 className={styles.reviewTitle}>Customer Reviews</h2>
 
-                  {/* ADD REVIEW */}
-
-                  <form
-                    className={styles.reviewForm}
-                    onSubmit={handleReviewSubmit}
+                  <p
+                    style={{
+                      margin: "0 0 18px", padding: "10px 14px", borderRadius: 12, background: "#f0f9ff",
+                      border: "1px solid #bae6fd", color: "#0c4a6e", fontSize: 14,
+                    }}
                   >
-                    <input
-                      className={styles.reviewInput}
-                      placeholder="Your Name"
-                      value={reviewForm.name}
-                      onChange={(e) =>
-                        setReviewForm({
-                          ...reviewForm,
-
-                          name: e.target.value,
-                        })
-                      }
-                      required
-                    />
-
-                    {/* STAR SELECT */}
-
-                    <div className={styles.starSelect}>
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <FaStar
-                          key={star}
-                          className={
-                            star <= (hoverRating || reviewForm.rating)
-                              ? styles.activeStar
-                              : styles.emptyStar
-                          }
-                          onMouseEnter={() => setHoverRating(star)}
-                          onMouseLeave={() => setHoverRating(0)}
-                          onClick={() =>
-                            setReviewForm({
-                              ...reviewForm,
-
-                              rating: star,
-                            })
-                          }
-                        />
-                      ))}
-                    </div>
-
-                    <textarea
-                      className={styles.reviewTextarea}
-                      placeholder="Write your review..."
-                      value={reviewForm.comment}
-                      onChange={(e) =>
-                        setReviewForm({
-                          ...reviewForm,
-
-                          comment: e.target.value,
-                        })
-                      }
-                      required
-                    />
-
-                    <button className={styles.reviewBtn} type="submit">
-                      Submit Review
-                    </button>
-                  </form>
+                    Only customers who bought this product can review it. Bought it? Open your dashboard
+                    orders, tap the order and choose &quot;Write a review&quot; — you can add photos too.
+                  </p>
 
                   {/* REVIEW LIST */}
 
                   <div className={styles.reviewList}>
                     {reviews.length === 0 ? (
                       <p className={styles.noReview}>
-                        No reviews yet. Be first to review.
+                        No reviews yet.
                       </p>
                     ) : (
                       reviews.map((item) => (
@@ -531,7 +442,17 @@ export default function B2BProductDetailPage() {
                             </div>
 
                             <div>
-                              <h4>{item.name}</h4>
+                              <h4 style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                {item.name}
+                                <span
+                                  style={{
+                                    fontSize: 11, fontWeight: 700, color: "#15803d", background: "#dcfce7",
+                                    padding: "2px 8px", borderRadius: 999,
+                                  }}
+                                >
+                                  ✓ Verified purchase
+                                </span>
+                              </h4>
 
                               <div className={styles.reviewStars}>
                                 {[1, 2, 3, 4, 5].map((s) => (
@@ -549,6 +470,24 @@ export default function B2BProductDetailPage() {
                           </div>
 
                           <p className={styles.reviewText}>{item.comment}</p>
+
+                          {Array.isArray(item.images) && item.images.length > 0 && (
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
+                              {item.images.map((img, i) => (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  key={i}
+                                  src={resolveMediaUrl(img) || img}
+                                  alt="Review photo"
+                                  onClick={() => setLightbox(resolveMediaUrl(img) || img)}
+                                  style={{
+                                    width: 84, height: 84, objectFit: "cover", borderRadius: 12,
+                                    border: "1px solid #e2e8f0", cursor: "zoom-in",
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          )}
                         </div>
                       ))
                     )}
@@ -559,6 +498,19 @@ export default function B2BProductDetailPage() {
           )}
         </div>
       </div>
+
+      {lightbox && (
+        <div
+          onClick={() => setLightbox(null)}
+          style={{
+            position: "fixed", inset: 0, background: "rgba(15,23,42,.8)", zIndex: 3000,
+            display: "flex", alignItems: "center", justifyContent: "center", padding: 20, cursor: "zoom-out",
+          }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={lightbox} alt="Review photo" style={{ maxWidth: "92vw", maxHeight: "90vh", borderRadius: 14 }} />
+        </div>
+      )}
 
       <MobileNavbar />
       <Footer />

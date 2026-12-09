@@ -33,7 +33,10 @@ import { OrderShipment, getShortDeliveryStatus } from "@/lib/shipmentTracking";
 import ShipmentTracker from "@/components/UserPanel/ShipmentTracker";
 import Topbar from "@/components/Layout/Topbar";
 import Footer from "@/components/Layout/Footer";
-import ProductReviewModal from "@/components/modal/ProductReviewModal";
+import ProductReviewModal, {
+  isReviewableProductId,
+  useReviewedProductIds,
+} from "@/components/modal/ProductReviewModal";
 
 interface OrderProduct {
   id: string;
@@ -130,6 +133,7 @@ const UserOrderDetail: React.FC<OrderDetailProps> = ({ orderKey }) => {
   const confirm = useConfirm();
   const { user, loading } = useUser();
   const [reviewTarget, setReviewTarget] = useState<{ id: string; name: string } | null>(null);
+  const { reviewedIds, refreshReviewed } = useReviewedProductIds();
   const [order, setOrder] = useState<Order | null>(null);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState("");
@@ -667,7 +671,17 @@ const UserOrderDetail: React.FC<OrderDetailProps> = ({ orderKey }) => {
                           {isPaid &&
                             !isCancelled &&
                             item.itemType !== "treatment" &&
-                            item.itemType !== "consultation" && (
+                            item.itemType !== "consultation" &&
+                            isReviewableProductId(item.id) &&
+                            (order?.status !== "Delivered" ? (
+                              <span className={styles.textLink} style={{ color: "#94a3b8", cursor: "default" }} title="You can review this product once the order is delivered">
+                                <FiStar /> Review after delivery
+                              </span>
+                            ) : reviewedIds.has(String(item.id)) ? (
+                              <span className={styles.textLink} style={{ color: "#15803d", cursor: "default" }}>
+                                <FiStar /> Reviewed
+                              </span>
+                            ) : (
                               <button
                                 type="button"
                                 className={styles.textLink}
@@ -675,7 +689,7 @@ const UserOrderDetail: React.FC<OrderDetailProps> = ({ orderKey }) => {
                               >
                                 <FiStar /> Write a review
                               </button>
-                            )}
+                            ))}
                         </div>
                       </div>
                       <div className={styles.itemPrice}>{formatMoney(item.price * item.quantity)}</div>
@@ -818,6 +832,7 @@ const UserOrderDetail: React.FC<OrderDetailProps> = ({ orderKey }) => {
           productId={reviewTarget.id}
           productName={reviewTarget.name}
           onClose={() => setReviewTarget(null)}
+          onSubmitted={refreshReviewed}
         />
       )}
     </>
